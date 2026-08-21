@@ -11,7 +11,7 @@ const HF_SPACE_URL = "https://bharatverse11-automixbackend.hf.space";
 const LOCAL_URL = "http://localhost:8002";
 
 // Auto-detect: use HF Space in production, local in dev
-const API_BASE =
+export const API_BASE =
   window.location.hostname === "localhost" ||
   window.location.hostname === "127.0.0.1"
     ? LOCAL_URL
@@ -113,17 +113,18 @@ export const api = {
   },
 
   /**
-   * AI Beat Generation via MusicGen (HF Inference API, free GPU).
+   * AI Beat Generation via MiniMax-Music3
    * Calls /generate-ai on the main backend.
    * @param {string} prompt
-   * @param {number} duration - seconds (3-30)
+   * @param {string} lyrics - optional lyrics
+   * @param {number} duration - seconds (5-300)
    * @returns {Promise<{output_file_id, prompt, duration, model, sample_rate, message}>}
    */
-  async generateBeatAI(prompt, duration = 10) {
+  async generateBeatAI(prompt, lyrics = "", duration = 60) {
     const res = await fetch(`${API_BASE}/generate-ai`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, duration }),
+      body: JSON.stringify({ prompt, lyrics, duration }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));

@@ -63,7 +63,7 @@ export default function ShazamPage() {
         if (recorder.state === "recording") recorder.stop();
       }, RECORD_DURATION);
 
-    } catch (e) {
+    } catch {
       setError("Microphone access denied. Please allow mic permission in your browser.");
       setListening(false);
       setStatus("");
@@ -129,16 +129,16 @@ export default function ShazamPage() {
 
   var isActive  = listening || identifying;
   var btnBg     = listening
-    ? "linear-gradient(135deg,#7c3aed,#a855f7)"
+    ? "linear-gradient(135deg, var(--accent-secondary), var(--accent-primary))"
     : identifying
-    ? "rgba(168,85,247,0.08)"
-    : "rgba(168,85,247,0.12)";
+    ? "rgba(255, 0, 48, 0.08)"
+    : "rgba(255, 0, 48, 0.12)";
   var btnBorder = isActive
-    ? "2px solid #a855f7"
-    : "2px solid rgba(168,85,247,0.3)";
+    ? "2px solid var(--accent-primary)"
+    : "2px solid rgba(255, 0, 48, 0.3)";
   var btnShadow = listening
-    ? "0 0 60px rgba(168,85,247,0.55)"
-    : "0 0 30px rgba(168,85,247,0.15)";
+    ? "0 0 60px var(--accent-glow-strong)"
+    : "0 0 30px var(--accent-glow)";
 
   return (
     <div className="animate-in" style={{ maxWidth: 580, margin: "0 auto", textAlign: "center" }}>
@@ -204,10 +204,10 @@ export default function ShazamPage() {
           }}
         >
           {identifying
-            ? <Loader size={38} color="#a855f7" style={{ animation: "spin 1s linear infinite" }} />
+            ? <Loader size={38} color="var(--accent-primary)" style={{ animation: "spin 1s linear infinite" }} />
             : listening
             ? <MicOff size={38} color="#fff" />
-            : <Mic size={38} color="#a855f7" />
+            : <Mic size={38} color="var(--accent-primary)" />
           }
         </button>
       </div>
@@ -219,7 +219,7 @@ export default function ShazamPage() {
               <div style={{
                 height: "100%",
                 width: ((timer / 10) * 100) + "%",
-                background: "linear-gradient(90deg,#7c3aed,#a855f7)",
+                background: "var(--accent-gradient)",
                 borderRadius: 2,
                 transition: "width 1s linear",
               }} />
@@ -234,7 +234,7 @@ export default function ShazamPage() {
       {/* Status */}
       <div style={{ minHeight: 40, marginBottom: 28 }}>
         {status
-          ? <p style={{ color: "#c084fc", fontWeight: 600, fontSize: "0.95rem" }}>{status}</p>
+          ? <p style={{ color: "var(--accent-secondary)", fontWeight: 600, fontSize: "0.95rem" }}>{status}</p>
           : null
         }
         {!isActive && !status && !result && !error
@@ -253,7 +253,7 @@ export default function ShazamPage() {
             </div>
             <button
               onClick={startListening}
-              style={{ padding: "10px 24px", borderRadius: 10, background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.3)", color: "#c084fc", fontSize: "0.84rem", fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+              style={{ padding: "10px 24px", borderRadius: 10, background: "rgba(255, 0, 48, 0.08)", border: "1px solid rgba(255, 0, 48, 0.22)", color: "var(--accent-secondary)", fontSize: "0.84rem", fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
             >
               <Search size={13} /> Try Again
             </button>
@@ -275,20 +275,20 @@ export default function ShazamPage() {
                     alt="album cover"
                     style={{ width: 88, height: 88, borderRadius: 12, objectFit: "cover", flexShrink: 0, border: "1px solid rgba(255,255,255,0.08)", boxShadow: "0 8px 24px rgba(0,0,0,0.4)" }}
                   />
-                : <div style={{ width: 88, height: 88, borderRadius: 12, background: "rgba(168,85,247,0.1)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, border: "1px solid rgba(168,85,247,0.2)" }}>
-                    <Music size={32} color="#a855f7" />
+                : <div style={{ width: 88, height: 88, borderRadius: 12, background: "rgba(255,0,48,0.08)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, border: "1px solid rgba(255,0,48,0.2)" }}>
+                    <Music size={32} color="var(--accent-primary)" />
                   </div>
               }
 
               {/* Text info */}
               <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ fontSize: "0.62rem", letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(192,132,252,0.7)", fontWeight: 700, marginBottom: 6, margin: "0 0 6px" }}>
+                <p style={{ fontSize: "0.62rem", letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(255,0,48,0.7)", fontWeight: 700, marginBottom: 6, margin: "0 0 6px" }}>
                   Identified
                 </p>
                 <h3 style={{ fontSize: "1.15rem", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 5px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {result.title}
                 </h3>
-                <p style={{ fontSize: "0.88rem", color: "#c084fc", fontWeight: 600, margin: "0 0 4px" }}>
+                <p style={{ fontSize: "0.88rem", color: "var(--accent-secondary)", fontWeight: 600, margin: "0 0 4px" }}>
                   {result.artist}
                 </p>
                 {result.album
@@ -336,7 +336,7 @@ export default function ShazamPage() {
               }
               <button
                 onClick={reset}
-                style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "11px 0", borderRadius: 10, background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.22)", color: "#c084fc", fontSize: "0.82rem", fontWeight: 700, cursor: "pointer" }}
+                style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "11px 0", borderRadius: 10, background: "rgba(255,0,48,0.08)", border: "1px solid rgba(255,0,48,0.22)", color: "var(--accent-secondary)", fontSize: "0.82rem", fontWeight: 700, cursor: "pointer" }}
               >
                 <Search size={13} /> Identify Another
               </button>

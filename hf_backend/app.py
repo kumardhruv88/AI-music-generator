@@ -24,6 +24,9 @@ Advanced DJ Mixing Features:
 """
 
 import os
+from dotenv import load_dotenv
+load_dotenv()
+
 import sys
 import time
 import uuid
@@ -1146,84 +1149,73 @@ async def generate_beat_route(request: GenerateBeatRequest):
 
 # ── Generate AI (MusicGen via HF Inference API) ─────────────────────────────
 
-HF_TOKEN = os.environ.get("HF_TOKEN", "")
-MUSICGEN_API_URL = "https://router.huggingface.co/hf-inference/models/facebook/musicgen-small"
+import shutil
+import os
+from gradio_client import Client
+
+HF_TOKEN = os.environ.get("HF_TOKEN")
 
 class GenerateAIRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=500)
-    duration: int = Field(default=10, ge=3, le=30)
+    lyrics: Optional[str] = Field(default="", max_length=1500)
+    duration: int = Field(default=60, ge=5, le=300)
 
 class GenerateAIResponse(BaseModel):
     output_file_id: str
     prompt: str
     duration: float
-    model: str = "facebook/musicgen-small"
-    sample_rate: int = 32000
+    model: str = "MiniMaxAI/MiniMax-Music3"
+    sample_rate: int = 44100
     message: str = "AI beat generated successfully."
 
 @app.post("/generate-ai", response_model=GenerateAIResponse)
 async def generate_beat_ai(request: GenerateAIRequest):
-    """Generate a beat using Meta's MusicGen via HuggingFace Inference API (free GPU)."""
+    """Generate a full song with lyrics using MiniMax-Music3 via Gradio Client."""
     output_id = generate_file_id()
     output_path = OUTPUT_DIR / f"{output_id}.wav"
 
-    headers = {
-        "Content-Type": "application/json",
-        "x-wait-for-model": "true",  # Wait for model to load instead of 503
-    }
-    if HF_TOKEN:
-        headers["Authorization"] = f"Bearer {HF_TOKEN}"
-
-    payload = {
-        "inputs": request.prompt,
-    }
-
     try:
-        print(f"MusicGen AI generating: '{request.prompt}' ({request.duration}s)")
-        async with httpx.AsyncClient(timeout=300) as client:
-            response = await client.post(
-                MUSICGEN_API_URL,
-                headers=headers,
-                json=payload,
-            )
+        print(f"MiniMax AI generating: '{request.prompt}' ({request.duration}s)")
+        
+        # Connect to Gradio Space
+        # This will run synchronously but can be offloaded to threadpool if needed
+        client = Client("MiniMaxAI/MiniMax-Music3", token=HF_TOKEN)
+        
+        # Format the state payload required by MiniMax
+        state = {
+            'mode': 'simple',
+            'description': request.prompt,
+            'instrumental': False if request.lyrics else True,
+            'title': '',
+            'lyrics': request.lyrics or '',
+            'global_meta': '',
+            'vocals': '',
+            'arrangement': ''
+        }
+        
+        # Call the endpoint
+        result = client.predict(
+            state=state,
+            duration=request.duration,
+            seed=0,
+            randomize_seed=True,
+            headroom=0,
+            steps=30,
+            guidance=1.7,
+            api_name="/simple_generate"
+        )
+        
+        # Result is a tuple where the 5th item (index 4) is the path to the temp file
+        # Returns: (Html, Html, Markdown, Video, File)
+        if len(result) < 5 or not result[4]:
+            raise ValueError(f"Unexpected response from MiniMax: {result}")
+            
+        audio_temp_path = result[4]
+        
+        # Move the downloaded file to the output directory
+        shutil.copy(audio_temp_path, str(output_path))
+        print(f"MiniMax AI complete, saved to {output_path}")
 
-        print(f"HF API response: status={response.status_code}, content-type={response.headers.get('content-type', 'unknown')}, size={len(response.content)} bytes")
-
-        if response.status_code == 503:
-            error_data = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
-            wait_time = error_data.get("estimated_time", 30)
-            raise HTTPException(
-                status_code=503,
-                detail=f"MusicGen model is loading, please try again in ~{int(wait_time)} seconds."
-            )
-        if response.status_code != 200:
-            error_msg = response.text[:500]
-            print(f"HF API error: {error_msg}")
-            raise HTTPException(
-                status_code=502,
-                detail=f"HF Inference API error ({response.status_code}): {error_msg}"
-            )
-
-        # Response is raw audio bytes (FLAC format)
-        audio_bytes = response.content
-
-        # Save the raw audio first
-        temp_path = str(output_path).replace(".wav", "_raw.flac")
-        with open(temp_path, "wb") as f:
-            f.write(audio_bytes)
-
-        # Convert to WAV using librosa
-        y, sr = librosa.load(temp_path, sr=None, mono=True)
-        sf.write(str(output_path), y, sr, subtype="PCM_16")
-
-        # Clean up temp
-        os.remove(temp_path)
-
-        actual_duration = round(len(y) / sr, 2)
-        print(f"MusicGen AI complete: {actual_duration}s")
-
-    except HTTPException:
-        raise
     except Exception as exc:
         import traceback
         traceback.print_exc()
@@ -1232,8 +1224,8 @@ async def generate_beat_ai(request: GenerateAIRequest):
     return GenerateAIResponse(
         output_file_id=output_id,
         prompt=request.prompt,
-        duration=actual_duration,
-        sample_rate=int(sr),
+        duration=request.duration,
+        sample_rate=44100,
     )
 
 

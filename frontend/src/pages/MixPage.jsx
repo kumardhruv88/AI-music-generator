@@ -122,8 +122,8 @@ function WaveformOutput({ url }) {
 // Deck card component
 function DeckCard({ label, deckLetter, value, onChange, exclude, tracks }) {
   const gradientColors = deckLetter === "A"
-    ? "linear-gradient(135deg, #7c3aed, #a855f7)"
-    : "linear-gradient(135deg, #ec4899, #f43f5e)";
+    ? "linear-gradient(135deg, #DC0025, #FF0030)"
+    : "linear-gradient(135deg, #666666, #b3b3b3)";
 
   return (
     <div className="mix-deck">
@@ -243,7 +243,7 @@ function DeckCard({ label, deckLetter, value, onChange, exclude, tracks }) {
           <div className="track-list" style={{ maxHeight: 280, overflow: "auto" }}>
             {tracks
               .filter(t => t.file_id !== exclude?.file_id)
-              .map((t, i) => (
+              .map(t => (
                 <div
                   key={t.file_id}
                   className="track-item"
@@ -422,8 +422,8 @@ export default function MixPage({ tracks }) {
                   width: 8,
                   height: 8,
                   borderRadius: "50%",
-                  background: trackB ? "#ec4899" : "var(--text-dim)",
-                  boxShadow: trackB ? "0 0 8px #ec4899" : "none",
+                  background: trackB ? "#aaaaaa" : "var(--text-dim)",
+                  boxShadow: trackB ? "0 0 8px #aaaaaa" : "none",
                 }} />
               </div>
 
@@ -556,21 +556,21 @@ export default function MixPage({ tracks }) {
                   value={bassBoost}
                   onChange={setBassBoost}
                   icon={Volume2}
-                  color="#8b5cf6"
+                  color="var(--accent-primary)"
                 />
                 <EQSlider
                   label="Bright"
                   value={brightness}
                   onChange={setBrightness}
                   icon={Zap}
-                  color="#f59e0b"
+                  color="var(--text-primary)"
                 />
                 <EQSlider
                   label="Vocal"
                   value={vocalBoost}
                   onChange={setVocalBoost}
                   icon={Mic2}
-                  color="#ec4899"
+                  color="var(--accent-secondary)"
                 />
               </div>
 
@@ -646,7 +646,7 @@ export default function MixPage({ tracks }) {
                     <div className="stat-label">Track A BPM</div>
                   </div>
                   <div className="stat-card">
-                    <div className="stat-value" style={{ color: "#ec4899" }}>
+                    <div className="stat-value" style={{ color: "var(--accent-secondary)" }}>
                       {result.bpm_b.toFixed(1)}
                     </div>
                     <div className="stat-label">Track B BPM</div>

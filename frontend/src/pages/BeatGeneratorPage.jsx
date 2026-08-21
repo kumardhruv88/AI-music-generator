@@ -5,10 +5,8 @@ import {
   Sliders, Settings, Gauge, Dice5
 } from "lucide-react";
 import WaveSurfer from "wavesurfer.js";
-import { api } from "../api";
 
-// ─── AI Gen Colab Backend ───────────────────────────────────────────────────
-const COLAB_API = "https://bustled-hertha-unprojective.ngrok-free.dev";
+import { api, API_BASE } from "../api";
 
 // ─── Preset styles ──────────────────────────────────────────────────────────
 
@@ -179,6 +177,7 @@ function GeneratingStatus({ statusMsg }) {
 export default function BeatGeneratorPage() {
   const mode = "ai";
   const [prompt, setPrompt] = useState("");
+  const [lyrics, setLyrics] = useState("");
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [error, setError] = useState(null);
@@ -190,8 +189,6 @@ export default function BeatGeneratorPage() {
   const [duration, setDuration] = useState(30);
   const [steps, setSteps] = useState(100);
   const [cfgScale, setCfgScale] = useState(7.0);
-  const [seed, setSeed] = useState(-1);
-
 
   const canGenerate = prompt.trim().length >= 3 && !loading;
 
@@ -199,11 +196,6 @@ export default function BeatGeneratorPage() {
     setPrompt(p.prompt);
     setActivePreset(p.label);
   };
-
-  const randomizeSeed = () => {
-    setSeed(Math.floor(Math.random() * 999999));
-  };
-
   const handleGenerate = async () => {
     if (!canGenerate) return;
     setLoading(true);
@@ -214,112 +206,23 @@ export default function BeatGeneratorPage() {
 
     try {
       if (mode === "ai") {
-        // ── AI Gen Colab backend (async job + polling) ──────────────────
-        // Step 1: Submit generation job
-        setStatusMsg("Submitting generation job to AI model…");
-
-        const payload = {
-          prompt: prompt,
-          steps: steps,
-          cfg_scale: cfgScale,
-          duration: duration,
-        };
-
-        const submitRes = await fetch(`${COLAB_API}/generate`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "ngrok-skip-browser-warning": "true",
-          },
-          body: JSON.stringify(payload),
-        });
-
-        if (!submitRes.ok) {
-          const errData = await submitRes.json().catch(() => ({}));
-          throw new Error(errData.detail || errData.error || `Job submission failed (HTTP ${submitRes.status})`);
-        }
-
-        const submitData = await submitRes.json();
-        const jobId = submitData.job_id;
-
-        if (!jobId) {
-          throw new Error("Backend did not return a job_id");
-        }
-
-        // Step 2: Poll /result/{job_id} until status is 'done' or 'error'
-        setStatusMsg(`Generating ${duration}s beat with AI (${steps} steps, CFG ${cfgScale})…`);
-
-        let pollData = null;
-        const POLL_INTERVAL = 3000; // 3 seconds between polls
-        const MAX_POLL_TIME = 600000; // 10 minute max wait
-        const startTime = Date.now();
-
-        while (Date.now() - startTime < MAX_POLL_TIME) {
-          await new Promise(r => setTimeout(r, POLL_INTERVAL));
-
-          const elapsed = Math.floor((Date.now() - startTime) / 1000);
-          setStatusMsg(`Generating beat… ${elapsed}s elapsed (${steps} steps, CFG ${cfgScale})`);
-
-          const pollRes = await fetch(`${COLAB_API}/result/${jobId}`, {
-            headers: { "ngrok-skip-browser-warning": "true" },
-          });
-
-          if (!pollRes.ok) {
-            // Might be a transient error, keep polling
-            console.warn("Poll request failed, retrying…", pollRes.status);
-            continue;
-          }
-
-          pollData = await pollRes.json();
-
-          if (pollData.status === "done") {
-            break;
-          } else if (pollData.status === "error") {
-            throw new Error(pollData.error || "Generation failed on the server");
-          }
-          // status === "processing" / "pending" → keep polling
-        }
-
-        if (!pollData || pollData.status !== "done") {
-          throw new Error("Generation timed out — the model may be overloaded. Try again.");
-        }
-
-        // Step 3: Extract audio from the result
-        // Backend field is "audio" (base64-encoded WAV)
-        const audioB64 = pollData.audio || pollData.audio_base64;
-        if (audioB64) {
-          // Base64-encoded WAV audio
-          const byteChars = atob(audioB64);
-          const byteArray = new Uint8Array(byteChars.length);
-          for (let i = 0; i < byteChars.length; i++) {
-            byteArray[i] = byteChars.charCodeAt(i);
-          }
-          const blob = new Blob([byteArray], { type: "audio/wav" });
-          setOutputUrl(URL.createObjectURL(blob));
-        } else if (pollData.audio_url) {
-          // Direct URL to audio file
-          setOutputUrl(pollData.audio_url);
-        } else if (pollData.file_url) {
-          setOutputUrl(pollData.file_url);
-        } else if (pollData.file_id) {
-          // Fetch the audio file from the backend
-          const audioRes = await fetch(`${COLAB_API}/output/${pollData.file_id}`, {
-            headers: { "ngrok-skip-browser-warning": "true" },
-          });
-          const blob = await audioRes.blob();
-          setOutputUrl(URL.createObjectURL(blob));
-        } else {
-          throw new Error("Server returned 'done' but no audio data was found in the response");
-        }
+        setStatusMsg(`Generating ${duration}s beat with MiniMax-Music3 model…`);
+        
+        // Wait for generation to complete on the backend
+        const resultData = await api.generateBeatAI(prompt, lyrics, duration);
+        
+        // Construct standard URL to backend output file
+        const audioUrl = `${API_BASE}/output/${resultData.output_file_id}`;
+        setOutputUrl(audioUrl);
 
         setResult({
           mode: "ai",
-          duration: pollData.duration || duration,
-          model: "AI Audio",
-          sample_rate: pollData.sample_rate || 44100,
-          steps: pollData.steps || steps,
-          cfg_scale: pollData.cfg_scale || cfgScale,
-          seed: pollData.seed ?? seed,
+          duration: resultData.duration || duration,
+          model: "MiniMax-Music3",
+          sample_rate: resultData.sample_rate || 44100,
+          steps: steps,
+          cfg_scale: cfgScale,
+          seed: -1,
         });
       }
     } catch (err) {
@@ -381,6 +284,39 @@ export default function BeatGeneratorPage() {
                 fontFamily: "var(--font-mono)",
               }}>
                 {prompt.length}/500
+              </span>
+            </div>
+          </div>
+          
+          {/* Lyrics textarea */}
+          <div className="card" style={{ padding: 24 }}>
+            <div style={{
+              display: "flex", alignItems: "center", gap: 10, marginBottom: 16,
+            }}>
+              <Music size={18} color="var(--accent-secondary)" />
+              <p className="section-label" style={{ marginBottom: 0 }}>Lyrics (Optional)</p>
+            </div>
+              <textarea
+              value={lyrics}
+              onChange={e => setLyrics(e.target.value)}
+              placeholder={"e.g. [verse]\nRiding on a beam of light tonight\nEvery little star is burning bright\n\nLeave blank for instrumental."}
+              rows={4}
+              maxLength={1500}
+              className="textarea"
+              style={{ lineHeight: 1.8, fontSize: "0.92rem", background: "rgba(255,255,255,0.015)" }}
+            />
+            <div style={{
+              marginTop: 8, display: "flex",
+              justifyContent: "space-between", alignItems: "center",
+            }}>
+              <span style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>
+                Add verse/chorus tags for structure
+              </span>
+              <span style={{
+                fontSize: "0.72rem", color: "var(--text-muted)",
+                fontFamily: "var(--font-mono)",
+              }}>
+                {lyrics.length}/1500
               </span>
             </div>
           </div>
@@ -447,8 +383,6 @@ export default function BeatGeneratorPage() {
 
         {/* Right column: controls */}
         <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-          {true && (
-            <>
               {/* AI Controls */}
               <div className="card" style={{ padding: 24 }}>
                 <div style={{
@@ -461,25 +395,23 @@ export default function BeatGeneratorPage() {
                 <SliderControl
                   label="Duration" value={duration} onChange={setDuration}
                   min={10} max={47} step={1} unit="s"
-                  icon={Clock} color="#10b981"
+                  icon={Clock} color="var(--accent-secondary)"
                 />
 
                 <SliderControl
                   label="Steps" value={steps} onChange={setSteps}
                   min={50} max={250} step={10} unit=""
-                  icon={Gauge} color="#f59e0b"
+                  icon={Gauge} color="var(--text-secondary)"
                 />
 
                 <SliderControl
                   label="CFG Scale" value={cfgScale} onChange={setCfgScale}
                   min={1} max={15} step={0.5} unit=""
-                  icon={Settings} color="#a855f7"
+                  icon={Settings} color="var(--accent-primary)"
                 />
 
 
               </div>
-            </>
-          )}
 
           {/* Status message while loading */}
           {loading && <GeneratingStatus statusMsg={statusMsg} />}
@@ -586,20 +518,18 @@ export default function BeatGeneratorPage() {
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <Music size={16} color="var(--accent-secondary)" />
                 <p className="section-label" style={{ marginBottom: 0 }}>Waveform</p>
-                {true && (
-                  <span style={{
-                    padding: "3px 10px",
-                    background: "linear-gradient(135deg, rgba(139,92,246,0.15), rgba(168,85,247,0.1))",
-                    border: "1px solid rgba(139,92,246,0.3)",
-                    borderRadius: "var(--radius-full)",
-                    fontSize: "0.65rem",
-                    letterSpacing: "0.03em",
-                    fontWeight: 800,
-                    color: "#c084fc",
-                  }}>
-                    AI Gen · 44.1 kHz
-                  </span>
-                )}
+                <span style={{
+                  padding: "3px 10px",
+                  background: "rgba(255, 0, 48, 0.1)",
+                  border: "1px solid rgba(255, 0, 48, 0.3)",
+                  borderRadius: "var(--radius-full)",
+                  fontSize: "0.65rem",
+                  letterSpacing: "0.03em",
+                  fontWeight: 800,
+                  color: "var(--accent-secondary)",
+                }}>
+                  AI Gen · 44.1 kHz
+                </span>
               </div>
               <button className="btn btn-ghost btn-sm" onClick={handleGenerate}>
                 <RefreshCw size={13} /> Regenerate
@@ -624,9 +554,9 @@ export default function BeatGeneratorPage() {
             marginTop: 20, display: "flex", gap: 10,
             justifyContent: "center", flexWrap: "wrap",
           }}>
-            <span className="tag tag-sm" style={{ background: "rgba(139,92,246,0.1)", border: "1px solid rgba(139,92,246,0.2)", color: "#c084fc" }}>Trap · Hip-Hop · R&B</span>
-            <span className="tag tag-sm" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.2)", color: "#34d399" }}>Cloud · Drill · Phonk</span>
-            <span className="tag tag-sm" style={{ background: "rgba(6,182,212,0.1)", border: "1px solid rgba(6,182,212,0.2)", color: "#22d3ee" }}>44.1 kHz · Up to 47s</span>
+            <span className="tag tag-sm" style={{ background: "rgba(255, 0, 48, 0.08)", border: "1px solid rgba(255, 0, 48, 0.2)", color: "var(--accent-secondary)" }}>Trap · Hip-Hop · R&B</span>
+            <span className="tag tag-sm" style={{ background: "rgba(255, 255, 255, 0.04)", border: "1px solid rgba(255, 255, 255, 0.08)", color: "var(--text-secondary)" }}>Cloud · Drill · Phonk</span>
+            <span className="tag tag-sm" style={{ background: "rgba(255, 255, 255, 0.04)", border: "1px solid rgba(255, 255, 255, 0.08)", color: "var(--text-secondary)" }}>44.1 kHz · Up to 47s</span>
           </div>
         </div>
       )}
