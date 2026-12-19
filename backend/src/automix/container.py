@@ -28,9 +28,11 @@ from automix.separation import FalDemucsSeparator, MockSeparator, SeparationServ
 from automix.settings import Settings
 from automix.songs import DeezerSearch, ITunesSearch, SongSearchService
 from automix.storage import FileService, LocalBlobStore
+from automix.voice.agent import VoiceAgent
 from automix.voice.consent import GroqWhisperTranscriber, Transcriber
 from automix.voice.conversion import MockConverter, ModalSeedVC, VoiceConverter
 from automix.voice.service import VoiceService, VoiceSettings
+from automix.voice.studio import CoverParams, StudioService
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +55,8 @@ class Services:
     songs: SongSearchService | None = None
     separation: SeparationService | None = None
     converter: VoiceConverter | None = None
+    agent: VoiceAgent | None = None
+    studio: StudioService | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -127,13 +131,20 @@ def build_services(
     separation = SeparationService(db, files, separator)
     if converter is _DEFAULT:
         converter = build_converter(settings, transport)
+    agent = VoiceAgent(db, converter, similarity_threshold=settings.agent_similarity_threshold,
+                       max_attempts=settings.agent_max_attempts)
+    studio = StudioService(db, files, voices, separation, agent,
+                           output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
+                           audio_format=settings.music_audio_format)
 
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
     jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
+    jobs.register("cover", CoverParams, lambda p, ctx: studio.cover(p, ctx),
+                  precheck=lambda p, client_id: studio.check_cover(p, client_id))
 
     return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
-                    voices, songs, separation, converter)
+                    voices, songs, separation, converter, agent, studio)
 
 
 def build_separator(settings: Settings,

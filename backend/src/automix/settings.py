@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     voice_converter: Literal["modal", "mock", "none"] = "modal"
     seedvc_url: str | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_SEEDVC_URL", "SEEDVC_URL"))
+    agent_similarity_threshold: float = Field(default=0.6, ge=0, le=1)  # retry below this
+    agent_max_attempts: int = Field(default=2, ge=1, le=3)  # bounded GPU cost per render
     seedvc_token: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_SEEDVC_TOKEN", "SEEDVC_TOKEN"))
     replicate_api_token: SecretStr | None = Field(
