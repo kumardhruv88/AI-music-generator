@@ -2,7 +2,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { useAspect, useTexture } from '@react-three/drei';
 import { useMemo, useRef, useState, useEffect } from 'react';
 import * as THREE from 'three';
-import { Headphones } from "lucide-react";
+import { Headphones, Menu, X } from "lucide-react";
 import LandingSections from './landing/LandingSections';
 import { scrollToId } from './landing/motion';
 
@@ -135,7 +135,16 @@ export default function HeroPage({ onEnter }) {
     }
   }, [visibleWords, titleWords.length]);
 
-  const scrollToSection = scrollToId;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const scrollToSection = (id) => {
+    setMenuOpen(false);
+    scrollToId(id);
+  };
+
+  useEffect(() => {
+    document.body.style.overflow = menuOpen ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [menuOpen]);
 
   return (
     <div className="hero-wrapper">
@@ -178,7 +187,42 @@ export default function HeroPage({ onEnter }) {
           <button className="hero-navbar-cta" onClick={() => onEnter('dashboard')}>
             Launch Studio
           </button>
+
+          <button
+            className="hero-navbar-toggle"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
         </header>
+
+        <nav className={`hero-mobile-menu ${menuOpen ? 'open' : ''}`} aria-hidden={!menuOpen}>
+          {[
+            ['dashboard-section', 'Overview'],
+            ['guide-section', 'How it works'],
+            ['features-section', 'Features'],
+            ['ai-lab-section', 'AI Lab'],
+          ].map(([id, label], i) => (
+            <button
+              key={id}
+              className="hero-mobile-link"
+              style={{ transitionDelay: menuOpen ? `${80 + i * 60}ms` : '0ms' }}
+              onClick={() => scrollToSection(id)}
+              tabIndex={menuOpen ? 0 : -1}
+            >
+              <span>0{i + 1}</span>{label}
+            </button>
+          ))}
+          <button
+            className="hero-mobile-cta"
+            onClick={() => onEnter('dashboard')}
+            tabIndex={menuOpen ? 0 : -1}
+          >
+            Launch Studio
+          </button>
+        </nav>
 
         {/* First Fold: Hero Landing */}
         <section className="hero-fold">
