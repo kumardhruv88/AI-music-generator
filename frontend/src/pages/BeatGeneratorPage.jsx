@@ -248,6 +248,20 @@ export default function BeatGeneratorPage() {
     setStatusMsg("");
   };
 
+  // Last resort, opt-in: MusicGen-small running in this browser (one-time model download).
+  const generateHere = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = { prompt: prompt.trim(), duration };
+      showResult(await api.generateOnThisDevice(params, (job) => setStatusMsg(job.stage)));
+    } catch (err) {
+      setError(err.message || "On-device generation failed");
+    }
+    setLoading(false);
+    setStatusMsg("");
+  };
+
   const handleGenerate = async () => {
     if (!canGenerate) return;
     setLoading(true);
@@ -575,6 +589,16 @@ export default function BeatGeneratorPage() {
       {error && (
         <div className="status status-error animate-in" style={{ marginTop: 24 }}>
           {error}
+          {/free gpu|used up|quota|busy/i.test(error) && prompt.trim().length >= 3 && (
+            <div style={{ marginTop: 12 }}>
+              <button className="btn btn-ghost btn-sm" onClick={generateHere}>
+                <Cpu size={13} /> Generate on this device instead
+              </button>
+              <span style={{ marginLeft: 10, fontSize: "0.75rem", color: "var(--text-dim)" }}>
+                Runs MusicGen in your browser: one-time ~500 MB download, up to 30 s, instrumental.
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -620,9 +644,15 @@ export default function BeatGeneratorPage() {
                 <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
                   {result.note || "Closest beat from the AutoMix beat bank."}
                 </span>
-                <button className="btn btn-ghost btn-sm" onClick={generateFresh}>
-                  <Wand2 size={13} /> Generate a fresh one on your free GPU
-                </button>
+                <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button className="btn btn-ghost btn-sm" onClick={generateFresh}>
+                    <Wand2 size={13} /> Fresh one on your free GPU
+                  </button>
+                  <button className="btn btn-ghost btn-sm" onClick={generateHere}
+                    title="Runs MusicGen in your browser: one-time ~500 MB download, up to 30 s">
+                    <Cpu size={13} /> On this device
+                  </button>
+                </span>
               </div>
             )}
           </div>

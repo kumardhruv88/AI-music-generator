@@ -150,6 +150,25 @@ export const api = {
     };
   },
 
+  /** MusicGen-small in this browser (opt-in: ~500 MB model download, cached), saved to the
+   * library like any other render. Instrumentals only. */
+  async generateOnThisDevice(params, onProgress) {
+    const { generateOnDevice, ON_DEVICE_MODEL } = await import("./lib/onDeviceMusic.js");
+    const seconds = Math.min(params.duration || 15, 30);
+    const audio = await generateOnDevice(params.prompt, seconds, onProgress);
+    onProgress?.({ status: "running", stage: "saving", progress: 0.95 });
+    const name = `${(params.prompt || "beat").slice(0, 40).replace(/[^\w ]+/g, "").trim() || "beat"} (on device).wav`;
+    const saved = await api.uploadFile(new File([audio], name, { type: "audio/wav" }));
+    return {
+      output_file_id: saved.file_id,
+      output_url: `${API_BASE}/v1/files/${saved.file_id}/download`,
+      duration: saved.duration || seconds,
+      model: ON_DEVICE_MODEL.id.split("/").pop(),
+      provider: "on-device",
+      seed: -1,
+    };
+  },
+
   async generateMusic(params, onProgress) {
     try {
       return await api.runJob("generate", params, { onProgress });
