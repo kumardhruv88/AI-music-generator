@@ -1551,3 +1551,8 @@ input[type="range"] { accent-color: var(--accent-primary); }
     cursor: pointer;
   }
 }
+
+/* Voice Studio: stack the voice list above the details on narrow screens */
+@media (max-width: 900px) {
+  .voice-grid { grid-template-columns: 1fr !important; }
+}
