@@ -117,3 +117,39 @@ def test_cover_params_validate_sections():
         CoverParams(source_file_id="a", voice_id="b", start_s=10, end_s=5)
     with pytest.raises(ValueError):
         CoverParams(source_file_id="a", voice_id="b", start_s=0, end_s=400)
+
+
+# ── voice_song (F11): our AI song in the user's voice ────────────────────────
+def test_voice_song_end_to_end(studio, asr):
+    voice_id = ready_voice(studio, asr)
+    res = studio.post("/v1/jobs", headers=H, json={"type": "voice_song", "params": {
+        "prompt": "a happy birthday song for my sister", "genre": "bollywood pop",
+        "duration": 20, "voice_id": voice_id}})
+    assert res.status_code == 202, res.text
+    job = wait_for(studio, res.json()["job_id"], timeout=30)
+    assert job["status"] == "succeeded", job
+    out = job["result"]
+    assert out["lyrics"] and out["render_id"]
+    assert out["duration"] == pytest.approx(20, abs=1.0)
+    assert out["original_file_id"] != out["output_file_id"]
+    for file_id in (out["output_file_id"], out["original_file_id"], *out["stems"].values()):
+        assert studio.get(f"/v1/files/{file_id}/download").status_code == 200
+
+
+def test_voice_song_is_short_and_needs_a_ready_voice(studio, asr):
+    voice = create(studio)
+    body = {"prompt": "a lullaby", "voice_id": voice["voice_id"]}
+    res = studio.post("/v1/jobs", headers=H, json={"type": "voice_song",
+                                                   "params": {**body, "duration": 120}})
+    assert res.status_code == 400  # F11 caps songs at 60 s
+    res = studio.post("/v1/jobs", headers=H, json={"type": "voice_song", "params": body})
+    assert res.status_code == 409 and res.json()["code"] == "VOICE_NOT_READY"
+
+
+def test_voice_song_without_music_provider_is_503(make_client, asr):
+    client = make_client(transcriber=asr, voice_ready_reference_s=8.0, music_providers=[],
+                         separation_provider="mock", voice_converter="mock")
+    voice_id = ready_voice(client, asr)
+    res = client.post("/v1/jobs", headers=H, json={"type": "voice_song", "params": {
+        "prompt": "a lullaby", "voice_id": voice_id}})
+    assert res.status_code == 503
