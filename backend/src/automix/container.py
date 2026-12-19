@@ -14,6 +14,7 @@ import httpx
 
 from automix.ai.gateway import LLMGateway
 from automix.ai.metrics import AIMetrics
+from automix.ai.prompt_guard import PromptGuard, build_prompt_guard
 from automix.ai.providers import ChatProvider, build_providers
 from automix.db import Database
 from automix.jobs import JobService
@@ -28,6 +29,8 @@ from automix.storage import FileService, LocalBlobStore
 
 log = logging.getLogger(__name__)
 
+_DEFAULT = object()  # sentinel: "build from settings" (None means "explicitly disabled")
+
 
 @dataclass
 class Services:
@@ -40,6 +43,7 @@ class Services:
     lyrics: LyricsService
     router: MusicRouter
     music: MusicService
+    guard: PromptGuard | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -64,6 +68,7 @@ def build_services(
     llm_providers: list[ChatProvider] | None = None,
     music_providers: list[MusicProvider] | None = None,
     transport: httpx.BaseTransport | None = None,
+    guard: PromptGuard | object | None = _DEFAULT,
 ) -> Services:
     db = Database(settings.database_url)
     files = FileService(db, LocalBlobStore(Path(settings.storage_dir)))
@@ -79,17 +84,19 @@ def build_services(
         log.warning("no music provider configured: set FAL_KEY or REPLICATE_API_TOKEN")
 
     gateway = LLMGateway(llm_providers, metrics=metrics)
-    lyrics = LyricsService(gateway)
+    if guard is _DEFAULT:
+        guard = build_prompt_guard(settings, metrics, transport)
+    lyrics = LyricsService(gateway, guard)
     router = MusicRouter(music_providers, metrics=metrics)
     base = settings.public_base_url.rstrip("/")
     music = MusicService(
         router, files, gateway if gateway.configured else None, lyrics,
         output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
-        audio_format=settings.music_audio_format,
+        audio_format=settings.music_audio_format, guard=guard,
     )
 
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
     jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
 
-    return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music)
+    return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard)

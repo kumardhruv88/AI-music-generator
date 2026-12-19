@@ -20,5 +20,6 @@ def health(services: Services = Depends(get_services)) -> dict:
         "capabilities": {
             "lyrics": services.gateway.configured,
             "music": services.router.configured,
+            "prompt_guard": services.guard is not None,
         },
     }
