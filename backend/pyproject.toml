@@ -19,6 +19,7 @@ dependencies = [
     "soundfile>=0.12",
     "scipy>=1.11",
     "pyloudnorm>=0.1.1",
+    "imageio-ffmpeg>=0.5",  # static ffmpeg for hosts without one (webm/m4a uploads)
 ]
 
 [project.optional-dependencies]

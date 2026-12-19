@@ -33,7 +33,7 @@ def test_encode_decode_round_trip(fmt):
 
 
 def test_decode_rejects_garbage(monkeypatch):
-    monkeypatch.setattr(aio.shutil, "which", lambda _: None)  # no ffmpeg fallback
+    monkeypatch.setattr(aio, "find_ffmpeg", lambda: None)  # no ffmpeg fallback
     with pytest.raises(aio.UnsupportedAudio) as info:
         aio.decode(b"definitely not audio", "m4a")
     assert info.value.code == "UNSUPPORTED_MEDIA" and info.value.status_code == 415

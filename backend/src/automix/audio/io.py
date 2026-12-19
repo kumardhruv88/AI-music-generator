@@ -73,9 +73,25 @@ def decode(data: bytes, ext: str | None = None) -> Audio:
     return Audio(samples, int(sr))
 
 
+def find_ffmpeg() -> str | None:
+    """ffmpeg on PATH, else the static binary shipped by the imageio-ffmpeg wheel (servers
+    like Render have no system ffmpeg; browsers record webm/opus, which needs it)."""
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        return None
+    try:
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
 def _ffmpeg_decode(data: bytes) -> Audio | None:
     """Fallback for containers libsndfile can't read (m4a/aac/webm/opus)."""
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = find_ffmpeg()
     if ffmpeg is None:
         return None
     try:
@@ -121,7 +137,7 @@ def probe(data: bytes) -> Probe | None:
 
 def transcode_to_flac(data: bytes) -> bytes | None:
     """Convert containers libsndfile can't read (m4a/aac/webm) to FLAC once, at upload time."""
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = find_ffmpeg()
     if ffmpeg is None:
         return None
     # Write to a real file, not a pipe: ffmpeg seeks back to fill in the FLAC header's length,
