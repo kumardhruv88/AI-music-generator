@@ -72,7 +72,9 @@ class FileService:
         self.db = db
         self.blobs = blobs
 
-    def save_audio(self, data: bytes, *, ext: str, kind: str, filename: str | None = None) -> StoredFile:
+    def save_audio(
+        self, data: bytes, *, ext: str, kind: str, filename: str | None = None
+    ) -> StoredFile:
         ext = ext.lower().lstrip(".")
         if not _SAFE_EXT.match(ext):
             raise ValueError(f"Unsafe file extension: {ext!r}")
