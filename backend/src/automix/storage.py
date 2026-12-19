@@ -22,6 +22,7 @@ AUDIO_MIME = {
     "ogg": "audio/ogg",
     "m4a": "audio/mp4",
     "webm": "audio/webm",
+    "mid": "audio/midi",
 }
 _SAFE_EXT = re.compile(r"^[a-z0-9]{2,5}$")
 
