@@ -10,8 +10,35 @@ export const API_BASE = (
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
 
+/**
+ * Anonymous, persistent id for this browser. It scopes the track library and voice profiles
+ * until real accounts exist (docs/07 Phase H). Not a secret, never used for auth.
+ */
+function getClientId() {
+  const KEY = "automix_client_id";
+  try {
+    let id = localStorage.getItem(KEY);
+    if (!id) {
+      id = crypto.randomUUID().replace(/-/g, "");
+      localStorage.setItem(KEY, id);
+    }
+    return id;
+  } catch {
+    return "anonymous"; // storage blocked (private mode): fall back to a shared bucket
+  }
+}
+
+export const CLIENT_ID = getClientId();
+
+/** fetch() against the API with the client id attached. */
+export function apiFetch(path, init = {}) {
+  const headers = new Headers(init.headers || {});
+  headers.set("X-Client-Id", CLIENT_ID);
+  return fetch(`${API_BASE}${path}`, { ...init, headers });
+}
+
 async function postJSON(path, body, fallbackMessage) {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await apiFetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -45,7 +72,7 @@ export const api = {
 
   /** @returns {Promise<{job_id, status, progress, stage, result, error}>} */
   async getJob(jobId) {
-    const res = await fetch(`${API_BASE}/v1/jobs/${jobId}`);
+    const res = await apiFetch(`/v1/jobs/${jobId}`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || "Could not read job status");
@@ -94,11 +121,18 @@ export const api = {
   async uploadFile(file) {
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch(`${API_BASE}/upload`, { method: "POST", body: form });
+    const res = await apiFetch(`/upload`, { method: "POST", body: form });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || "Upload failed");
     }
+    return res.json();
+  },
+
+  /** This browser's uploaded tracks, newest first. */
+  async listFiles() {
+    const res = await apiFetch(`/v1/files`);
+    if (!res.ok) throw new Error("Could not load your library");
     return res.json();
   },
 
@@ -108,7 +142,7 @@ export const api = {
    * @returns {Promise<{file_id, bpm, beat_times, duration, sample_rate, message}>}
    */
   async analyzeFile(fileId) {
-    const res = await fetch(`${API_BASE}/analyze`, {
+    const res = await apiFetch(`/analyze`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ file_id: fileId }),
@@ -130,7 +164,7 @@ export const api = {
    * @returns {Promise<{output_file_id, duration, bpm_a, bpm_b, target_bpm, message}>}
    */
   async mixTracks(fileIdA, fileIdB, crossfadeDuration = 8.0, options = {}) {
-    const res = await fetch(`${API_BASE}/mix`, {
+    const res = await apiFetch(`/mix`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -159,7 +193,7 @@ export const api = {
    * @returns {Promise<{output_file_id, genre, bpm, bars, complexity, description, duration, pattern}>}
    */
   async generateBeat(prompt, bars = 4) {
-    const res = await fetch(`${API_BASE}/generate`, {
+    const res = await apiFetch(`/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt, bars }),
@@ -189,7 +223,7 @@ export const api = {
    * @returns {Promise<{output_file_id, prompt, duration, model, sample_rate, message}>}
    */
   async generateBeatAI(prompt, lyrics = "", duration = 60) {
-    const res = await fetch(`${API_BASE}/generate-ai`, {
+    const res = await apiFetch(`/generate-ai`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt, lyrics, duration }),
