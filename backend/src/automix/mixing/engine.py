@@ -84,12 +84,21 @@ def _align(a_seg: np.ndarray, b_seg: np.ndarray, hop: int = 64) -> int:
     return (int(np.argmax(scores)) - lags) * hop
 
 
-def render_mix(a: Audio, b: Audio, plan: MixPlan, params: MixParams) -> np.ndarray:
-    xa = conform(a, SR, 2).samples
-    xb = conform(b, SR, 2).samples
+def _own(audio: Audio, consume: bool) -> np.ndarray:
+    x = conform(audio, SR, 2).samples
+    if consume and x.dtype == np.float32 and x.flags.writeable:
+        return x
+    return np.array(x, dtype=np.float32)
+
+
+def render_mix(a: Audio, b: Audio, plan: MixPlan, params: MixParams, *,
+               consume: bool = False) -> np.ndarray:
+    """consume=True lets the renderer reuse (overwrite) a's and b's sample buffers instead of
+    copying them: the free server has 512 MB, and two decoded tracks are ~90 MB."""
+    xa, xb = _own(a, consume), _own(b, consume)
     # loudness-match before mixing so neither deck jumps out
-    xa = (xa * 10 ** ((PRE_GAIN_LUFS - lufs(Audio(xa, SR))) / 20)).astype(np.float32)
-    xb = (xb * 10 ** ((PRE_GAIN_LUFS - lufs(Audio(xb, SR))) / 20)).astype(np.float32)
+    xa *= np.float32(10 ** ((PRE_GAIN_LUFS - lufs(Audio(xa, SR))) / 20))
+    xb *= np.float32(10 ** ((PRE_GAIN_LUFS - lufs(Audio(xb, SR))) / 20))
     knobs = {"bass": params.bass_boost, "brightness": params.brightness,
              "vocal": params.vocal_boost}
     xa, xb = pan(tone(xa, SR, **knobs), params.pan_a), pan(tone(xb, SR, **knobs), params.pan_b)
@@ -129,7 +138,7 @@ def render_mix(a: Audio, b: Audio, plan: MixPlan, params: MixParams) -> np.ndarr
                    + a_low * (1.0 - swap) + b_low * swap)
     else:
         overlap = a_over * fade_out + b_over * fade_in
-    return np.concatenate([head, overlap.astype(np.float32), b_rest]).astype(np.float32)
+    return np.concatenate([head, overlap.astype(np.float32), b_rest])
 
 
 class MixService:
@@ -163,10 +172,11 @@ class MixService:
         ctx.progress(0.45, "beat-matching")
         a = decode(self.files.read_bytes(self.files.get(params.file_id_a)))
         b = decode(self.files.read_bytes(self.files.get(params.file_id_b)))
-        mixed = render_mix(a, b, plan, params)
+        mixed = render_mix(a, b, plan, params, consume=True)
         del a, b
         ctx.progress(0.85, "mastering")
         mastered = master(Audio(mixed, SR), -14.0, -1.0)
+        del mixed
         fmt = self.audio_format
         stored = self.files.save_audio(encode(mastered, fmt), ext=fmt, kind="output",
                                        filename=f"automix_mix.{fmt}", client_id=ctx.client_id)

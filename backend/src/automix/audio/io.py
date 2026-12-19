@@ -202,7 +202,7 @@ def resample(audio: Audio, sr: int) -> Audio:
         return audio
     g = gcd(audio.sr, sr)
     out = resample_poly(audio.samples, sr // g, audio.sr // g, axis=0)
-    return Audio(out.astype(np.float32), sr)
+    return Audio(out.astype(np.float32, copy=False), sr)
 
 
 def conform(audio: Audio, sr: int, channels: int) -> Audio:

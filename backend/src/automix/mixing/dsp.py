@@ -8,6 +8,8 @@ from __future__ import annotations
 import numpy as np
 from scipy.signal import butter, sosfilt
 
+CHUNK = 220_500  # 5 s at 44.1 kHz: long filters run in chunks so memory stays flat
+
 
 def _biquad_sos(b: np.ndarray, a: np.ndarray) -> np.ndarray:
     return np.concatenate([b / a[0], a / a[0]])[None, :]
@@ -42,7 +44,14 @@ def peaking(sr: int, freq: float, gain_db: float, q: float = 1.0) -> np.ndarray:
 
 
 def apply_sos(x: np.ndarray, sos: np.ndarray) -> np.ndarray:
-    return sosfilt(sos, x, axis=0).astype(np.float32)
+    """Filter a whole track chunk by chunk (filter state carried across), writing float32, so
+    a long stereo track never needs a full float64 copy."""
+    out = np.empty(x.shape, dtype=np.float32)
+    zi = np.zeros((sos.shape[0], 2, *x.shape[1:]))
+    for start in range(0, x.shape[0], CHUNK):
+        y, zi = sosfilt(sos, x[start: start + CHUNK], axis=0, zi=zi)
+        out[start: start + CHUNK] = y
+    return out
 
 
 def tone(x: np.ndarray, sr: int, *, bass: float = 0.0, brightness: float = 0.0,
@@ -73,7 +82,9 @@ def pan(x: np.ndarray, position: float) -> np.ndarray:
         return x
     angle = (np.clip(position, -1, 1) + 1) * np.pi / 4
     gains = np.array([np.cos(angle), np.sin(angle)], dtype=np.float32) * np.sqrt(2)
-    return (x * gains).astype(np.float32)
+    x = np.asarray(x, dtype=np.float32)
+    x *= gains  # in place: the caller hands over its own copy
+    return x
 
 
 def wsola(x: np.ndarray, rate: float, *, frame: int = 2048, hop: int = 512,
