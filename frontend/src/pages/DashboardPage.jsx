@@ -18,7 +18,7 @@ export default function DashboardPage({ tracks, setPage }) {
 
   const tier4Features = [
     { id: "voice-to-beat", label: "Voice-To-Beat", Icon: Mic, desc: "Hum, whistle, or beatbox to generate a fully orchestrated instrumental track.", badge: "Beta" },
-    { id: "style-transfer", label: "Style Transfer", Icon: Flame, desc: "Apply the stylistic aesthetics of iconic producers (Metro Boomin, Hans Zimmer, etc.) to your tracks.", badge: "New" },
+    { id: "style-transfer", label: "Style Transfer", Icon: Flame, desc: "Restyle your tracks as Dark Trap, French House, Epic Cinematic and more.", badge: "New" },
     { id: "lyrics", label: "Lyrics Generator", Icon: MessageSquare, desc: "Generate neural vocals or rhythm-aligned text matching your beat's tempo, mood, and genre.", badge: "AI" },
     { id: "remix", label: "AI Remix Engine", Icon: RefreshCw, desc: "Deconstruct any song and instantly restructure it into a different style or genre dynamically.", badge: "Pro" },
   ];
