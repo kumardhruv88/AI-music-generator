@@ -10,7 +10,82 @@ export const API_BASE = (
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
 
+async function postJSON(path, body, fallbackMessage) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || fallbackMessage);
+  }
+  return res.json();
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export const api = {
+  /**
+   * Write song lyrics from a prompt (LLM gateway with guardrails).
+   * @param {{prompt?, subject?, genre?, mood?, language?, bpm?, structure?, title?}} params
+   * @returns {Promise<{title, lyrics, sections, provider, model}>}
+   */
+  generateLyrics(params) {
+    return postJSON("/v1/lyrics", params, "Lyrics generation failed");
+  },
+
+  /**
+   * Submit a background job ("generate" = prompt to music, "song" = prompt to lyrics + song).
+   * @returns {Promise<{job_id, status}>}
+   */
+  submitJob(type, params) {
+    return postJSON("/v1/jobs", { type, params }, "Could not start the job");
+  },
+
+  /** @returns {Promise<{job_id, status, progress, stage, result, error}>} */
+  async getJob(jobId) {
+    const res = await fetch(`${API_BASE}/v1/jobs/${jobId}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Could not read job status");
+    }
+    return res.json();
+  },
+
+  /**
+   * Submit a job and poll until it finishes. Resolves with job.result.
+   * @param {(job) => void} [onProgress] - called with each status update
+   */
+  async runJob(type, params, { onProgress, intervalMs = 1500, timeoutMs = 15 * 60 * 1000 } = {}) {
+    const { job_id } = await api.submitJob(type, params);
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const job = await api.getJob(job_id);
+      onProgress?.(job);
+      if (job.status === "succeeded") return job.result;
+      if (job.status === "failed") throw new Error(job.error?.detail || "Generation failed");
+      await sleep(intervalMs);
+    }
+    throw new Error("Generation is taking longer than expected. Please try again.");
+  },
+
+  /**
+   * Prompt to music. Lyrics are optional (empty = instrumental).
+   * @returns {Promise<{output_file_id, output_url, caption, lyrics, duration, bpm, key, seed, provider, model}>}
+   */
+  generateMusic(params, onProgress) {
+    return api.runJob("generate", params, { onProgress });
+  },
+
+  /**
+   * One prompt to a full song: the backend writes lyrics, then renders vocals + music.
+   * @returns {Promise<{title, lyrics, output_file_id, output_url, ...}>}
+   */
+  generateSong(params, onProgress) {
+    return api.runJob("song", params, { onProgress });
+  },
+
   /**
    * Upload an audio file.
    * @param {File} file
@@ -106,8 +181,8 @@ export const api = {
   },
 
   /**
-   * AI Beat Generation via MiniMax-Music3
-   * Calls /generate-ai on the main backend.
+   * AI Beat Generation (legacy synchronous route; prefer generateMusic).
+   * Calls /generate-ai, which runs ACE-Step 1.5 on a hosted GPU.
    * @param {string} prompt
    * @param {string} lyrics - optional lyrics
    * @param {number} duration - seconds (5-300)
