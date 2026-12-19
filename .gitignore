@@ -27,6 +27,8 @@ env/
 *.ckpt
 *.safetensors
 *.onnx
+# the shipped audio tagger (built by .github/workflows/export-tagger.yml)
+!backend/src/automix/analysis/models/*.onnx
 models_cache/
 *.wav
 *.mp3
