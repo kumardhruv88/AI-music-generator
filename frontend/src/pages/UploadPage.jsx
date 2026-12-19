@@ -30,7 +30,8 @@ export default function UploadPage({ tracks, setTracks }) {
 
       try {
         const result = await api.uploadFile(file);
-        setTracks(prev => [...prev, {
+        // The server deduplicates identical files, so replace rather than append duplicates.
+        setTracks(prev => [...prev.filter(t => t.file_id !== result.file_id), {
           ...result,
           originalFile: file,
           analyzed: false,
@@ -38,7 +39,9 @@ export default function UploadPage({ tracks, setTracks }) {
         }]);
         setStatus({
           type: "success",
-          text: `${file.name} uploaded successfully`
+          text: result.deduplicated
+            ? `${file.name} was already in your library`
+            : `${file.name} uploaded successfully`
         });
       } catch (err) {
         setStatus({ type: "error", text: err.message });
