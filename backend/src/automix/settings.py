@@ -71,6 +71,10 @@ class Settings(BaseSettings):
         default=None, validation_alias=AliasChoices("AUTOMIX_FAL_KEY", "FAL_KEY")
     )
     fal_model: str = "fal-ai/ace-step-1.5"
+    # Stem separation for covers: "fal" (Demucs on fal.ai, uses FAL_KEY), "mock" (local/test
+    # only) or "none".
+    separation_provider: Literal["fal", "mock", "none"] = "fal"
+    demucs_model: str = "htdemucs"
     replicate_api_token: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("AUTOMIX_REPLICATE_API_TOKEN", "REPLICATE_API_TOKEN"),

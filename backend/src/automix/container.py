@@ -24,6 +24,7 @@ from automix.music.providers import MusicProvider
 from automix.music.router import MusicRouter
 from automix.music.schemas import GenerateParams, SongParams
 from automix.music.service import MusicService
+from automix.separation import FalDemucsSeparator, MockSeparator, SeparationService, Separator
 from automix.settings import Settings
 from automix.songs import DeezerSearch, ITunesSearch, SongSearchService
 from automix.storage import FileService, LocalBlobStore
@@ -49,6 +50,7 @@ class Services:
     guard: PromptGuard | None = None
     voices: VoiceService | None = None
     songs: SongSearchService | None = None
+    separation: SeparationService | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -75,6 +77,7 @@ def build_services(
     transport: httpx.BaseTransport | None = None,
     guard: PromptGuard | object | None = _DEFAULT,
     transcriber: Transcriber | object | None = _DEFAULT,
+    separator: Separator | object | None = _DEFAULT,
 ) -> Services:
     db = Database(settings.database_url)
     files = FileService(db, LocalBlobStore(Path(settings.storage_dir)))
@@ -116,12 +119,28 @@ def build_services(
     songs = SongSearchService(
         [available[n] for n in _csv(settings.song_search_providers) if n in available], metrics)
 
+    if separator is _DEFAULT:
+        separator = build_separator(settings, transport)
+    separation = SeparationService(db, files, separator)
+
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
     jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
 
     return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
-                    voices, songs)
+                    voices, songs, separation)
+
+
+def build_separator(settings: Settings,
+                    transport: httpx.BaseTransport | None = None) -> Separator | None:
+    if settings.separation_provider == "fal" and settings.fal_key:
+        return FalDemucsSeparator(settings.fal_key.get_secret_value(),
+                                  demucs_model=settings.demucs_model, transport=transport)
+    if settings.separation_provider == "mock":
+        if settings.env in {"local", "test"}:
+            return MockSeparator()
+        log.warning("separation provider 'mock' ignored outside local/test environments")
+    return None
 
 
 def _csv(value: str) -> list[str]:
