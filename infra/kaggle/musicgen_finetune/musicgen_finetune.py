@@ -8,7 +8,7 @@ Data (all instrumentals, captions in the app's own prompt style):
     their FMA sub-genres plus tempo and key from AutoMix's own analyser.
 Training: ylacombe/musicgen-dreamboothing (LoRA, fp16, gradient checkpointing) on the T4.
 Outputs in /kaggle/working:
-  musicgen-automix/      merged fine-tuned model (transformers format)
+  lora-adapter/          the LoRA weights (merge onto facebook/musicgen-small)
   onnx/                  quantised ONNX export for transformers.js (runs in the browser)
   samples/               base vs fine-tuned renders of the same prompts, for listening
   finetune_report.json   data counts, loss curve, timings
@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-SMOKE = True  # flip to False for the full run once the smoke run passes
+SMOKE = False  # True runs 40 clips for 1 epoch end to end first
 MAX_CLIPS = 40 if SMOKE else 3000
 PER_GENRE = 10 if SMOKE else 450
 EPOCHS = 1 if SMOKE else 3
@@ -63,8 +63,7 @@ if not REPO.exists():
 if not TRAINER.exists():
     sh("git", "clone", "--depth", "1", "https://github.com/ylacombe/musicgen-dreamboothing",
        str(TRAINER))
-sh(sys.executable, "-m", "pip", "install", "-q", "peft", "accelerate", "datasets[audio]",
-   "soundfile", "librosa")
+sh(sys.executable, "-m", "pip", "install", "-q", "soundfile", "librosa")
 sys.path.insert(0, str(REPO / "backend" / "src"))
 
 import librosa  # noqa: E402
@@ -188,7 +187,10 @@ report["data_minutes"] = round((time.time() - t_start) / 60, 1)
 print(json.dumps(report, indent=1, default=str), flush=True)
 
 # ── train (LoRA) ───────────────────────────────────────────────────────────────────────────
-sh(sys.executable, "-m", "pip", "install", "-q", "-e", str(TRAINER))
+sh(sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", str(TRAINER))
+sh(sys.executable, "-m", "pip", "install", "-q", "transformers==4.44.2", "peft==0.12.0",
+   "accelerate==0.33.0", "datasets[audio]==2.20.0", "sentencepiece", "evaluate",
+   "multiprocess")
 lora_dir = TEMP / "lora"
 t0 = time.time()
 sh(sys.executable, str(TRAINER / "dreambooth_musicgen.py"),
@@ -218,7 +220,7 @@ from transformers import AutoProcessor, MusicgenForConditionalGeneration  # noqa
 processor = AutoProcessor.from_pretrained("facebook/musicgen-small")
 base = MusicgenForConditionalGeneration.from_pretrained("facebook/musicgen-small")
 tuned = PeftModel.from_pretrained(base, str(lora_dir)).merge_and_unload()
-merged = WORK / "musicgen-automix"
+merged = TEMP / "musicgen-automix"
 tuned.save_pretrained(merged)
 processor.save_pretrained(merged)
 shutil.copytree(lora_dir, WORK / "lora-adapter",

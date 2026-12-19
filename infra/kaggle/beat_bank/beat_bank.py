@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-SMOKE = True  # flip to False for the full bank once the smoke run passes
+SMOKE = False  # True renders 3 beats to check the install first
 SECONDS = 30
 BUDGET_S = 8.0 * 3600  # stop cleanly before Kaggle's session limit
 WORK = Path("/kaggle/working")

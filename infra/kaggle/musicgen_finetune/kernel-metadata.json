@@ -10,6 +10,6 @@
   "enable_internet": true,
   "dataset_sources": ["imsparsh/fma-free-music-archive-small-medium"],
   "competition_sources": [],
-  "kernel_sources": ["dhruvkumar11/automix-beat-bank", "dhruvkumar11/automix-tagger-features"],
+  "kernel_sources": ["dhruvkumar11/automix-tagger-features"],
   "model_sources": []
 }
