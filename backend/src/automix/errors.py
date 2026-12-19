@@ -7,9 +7,11 @@ class AppError(Exception):
     status_code: int = 500
     code: str = "INTERNAL"
 
-    def __init__(self, detail: str, *, code: str | None = None, status_code: int | None = None):
+    def __init__(self, detail: str, *, code: str | None = None, status_code: int | None = None,
+                 extra: dict | None = None):
         super().__init__(detail)
         self.detail = detail
+        self.extra = extra or {}  # merged into the JSON error body (structured details)
         if code is not None:
             self.code = code
         if status_code is not None:

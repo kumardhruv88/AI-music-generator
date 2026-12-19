@@ -28,8 +28,9 @@ STATUS_BY_CODE = {
 
 
 def error_response(status: int, detail: str, code: str, request: Request,
-                   headers: dict[str, str] | None = None) -> JSONResponse:
-    body = {"detail": detail, "code": code}
+                   headers: dict[str, str] | None = None,
+                   extra: dict | None = None) -> JSONResponse:
+    body = {**(extra or {}), "detail": detail, "code": code}
     request_id = getattr(request.state, "request_id", None)
     if request_id:
         body["request_id"] = request_id
@@ -46,7 +47,8 @@ def install_error_handlers(app: FastAPI) -> None:
         if exc.status_code >= 500:
             log.warning("%s: %s", exc.code, exc.detail,
                         extra={"request_id": getattr(request.state, "request_id", None)})
-        return error_response(exc.status_code, exc.detail, exc.code, request, headers)
+        return error_response(exc.status_code, exc.detail, exc.code, request, headers,
+                              getattr(exc, "extra", None))
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
