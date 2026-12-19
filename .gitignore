@@ -67,3 +67,6 @@ desktop.ini
 # ── Logs ────────────────────────────────────────────────────────────────
 *.log
 logs/
+
+# ── Backend local runtime data (SQLite DB, generated files) ────────────
+backend/data/
