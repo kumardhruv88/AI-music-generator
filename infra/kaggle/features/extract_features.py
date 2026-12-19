@@ -24,7 +24,9 @@ import sys
 import tarfile
 import time
 import zipfile
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from math import gcd
 from pathlib import Path
 
@@ -36,6 +38,7 @@ WORK = Path("/kaggle/working")
 TEMP = Path("/kaggle/temp")
 TEMP.mkdir(parents=True, exist_ok=True)
 MODEL = "mn10_as"
+AHEAD = 16  # decoded clips waiting for the tagger
 LIMIT = int(os.environ.get("LIMIT", "0"))  # >0: quick smoke run
 # "commercial" (default, what ships) or "all": every FMA-medium track, for testing builds
 FMA_LICENCES = os.environ.get("FMA_LICENCES", "commercial")
@@ -94,8 +97,16 @@ def featurise(paths: list[Path], tag: str) -> tuple[np.ndarray, np.ndarray, np.n
     probs = np.zeros((n, 527), np.float16)
     ok = np.zeros(n, bool)
     t0 = time.time()
-    with ThreadPoolExecutor(4) as pool:  # decode ahead while the model runs
-        for i, wave in enumerate(pool.map(load, paths)):
+    with ThreadPoolExecutor(4) as pool:  # decode ahead while the model runs...
+        ahead: deque = deque()
+        feed = iter(paths)
+        for path in islice(feed, AHEAD):
+            ahead.append(pool.submit(load, path))
+        for i in range(n):
+            wave = ahead.popleft().result()
+            nxt = next(feed, None)  # ...but only AHEAD clips at a time: pool.map would decode
+            if nxt is not None:  # all 25k up front and run out of memory
+                ahead.append(pool.submit(load, nxt))
             if wave is not None:
                 p, e = tagger.features(wave)
                 probs[i], emb[i], ok[i] = p, e, True
