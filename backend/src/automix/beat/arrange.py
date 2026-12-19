@@ -46,6 +46,16 @@ STYLES: dict[str, Style] = {
     "techno": Style(kick=(0, 4, 8, 12), snare=(), hats=tuple(range(0, 16)),
                     open_hats=(2, 6, 10, 14), clap=True, bass="synth",
                     bass_steps=(2, 6, 10, 14), chords=False, reverb=0.22),
+    # backing styles for style transfer / remix (not offered by voice-to-beat)
+    "boombap": Style(kick=(0, 3, 10), snare=(4, 12), hats=tuple(range(0, 16, 2)), swing=0.58,
+                     bass="synth", bass_steps=(0, 3, 10), lowpass=7000.0, crackle=True,
+                     reverb=0.25),
+    "house": Style(kick=(0, 4, 8, 12), snare=(), hats=(2, 6, 10, 14), open_hats=(2, 6, 10, 14),
+                   clap=True, bass="synth", bass_steps=(2, 6, 10, 14), reverb=0.25),
+    "cinematic": Style(kick=(0, 10), snare=(8,), hats=(), bass="808", bass_steps=(0,),
+                       reverb=0.45),
+    "acoustic": Style(kick=(0, 10), snare=(4, 12), hats=tuple(range(0, 16, 2)), swing=0.55,
+                      bass="synth", bass_steps=(0, 8), lowpass=9000.0, reverb=0.3),
 }
 
 # lead register centre per instrument (MIDI)
