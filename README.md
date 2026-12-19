@@ -56,7 +56,7 @@ restyle and remix songs, and sing any song in your own voice.
 | | Style transfer | Replay a song in another genre (dark trap, soul hip-hop, French house, cinematic) | ACE-Step Audio2Audio, studio fallback |
 | | Remix | Keep the vocal, replace the instrumental with a new genre at a matched tempo | Separator + generator, studio fallback |
 | **Voice Studio** | My Voice | Consent-gated voice profile from short takes, with a quality gate per take | API server + Whisper |
-| | AI Cover Studio | Search any song worldwide and hear it sung in your voice | Seed-VC on a free GPU |
+| | AI Cover Studio | Search any song worldwide, get its full audio automatically (or a 30 s quick test, or upload), and hear it sung in your voice | Seed-VC on a free GPU |
 | | Sing My Song | Prompt → lyrics → AI song → sung in your voice | LLM + ACE-Step + Seed-VC |
 | | Self-improving agent | Learns the best conversion settings per voice from your ratings | API server |
 
@@ -415,6 +415,7 @@ Settings are environment variables, read by [`settings.py`](backend/src/automix/
 | `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | LLM failover |
 | `HF_TOKEN` | Free ZeroGPU Spaces: music, style transfer, separation, voice conversion |
 | `RAPIDAPI_KEY` | Song recognition (Shazam, 2,500 requests / month free) |
+| `AUTOMIX_FULL_SONG_PROVIDER` | `jiosaavn` fetches full-length song audio for covers (unofficial source, for testing; default `none`) |
 | `AUTOMIX_DATABASE_URL` | Postgres instead of SQLite (e.g. Neon free tier) |
 | `AUTOMIX_CORS_ORIGINS` | Allowed frontend origins |
 | `AUTOMIX_TAGGER_MODEL` | `mn10_as` (default), `mn04_as` (5× smaller), or `none` |
@@ -437,6 +438,7 @@ Interactive docs: [`/docs`](https://automix-api.onrender.com/docs). Errors alway
 | `GET` | `/v1/jobs/{id}` | Poll job status, progress and result |
 | `POST` | `/recognize` | Identify a song from a clip |
 | `GET` | `/v1/songs/search` | Worldwide song search |
+| `POST` | `/v1/songs/preview`, `/v1/songs/full` | Add a result's 30 s preview, or its full track, to the library |
 | `POST` / `GET` / `DELETE` | `/v1/voices[/{id}]` | Voice profiles |
 | `POST` | `/v1/voices/{id}/challenge`, `/consent`, `/samples` | Consent and enrolment |
 | `GET` | `/v1/voices/{id}/insights` | Agent learning curve, best preset, suggestions |
@@ -510,7 +512,9 @@ docs/                    architecture, feature specs (F01–F12), ADRs, standard
 - **Datasets:** FMA (Defferrard et al., ISMIR 2017; commercial-licence tracks only), OpenMIC-2018
   (Humphrey, Durand and McFee, ISMIR 2018; CC BY 4.0), AudioSet labels (Google, CC BY 4.0). The
   AudioSet ontology is CC BY-SA 4.0.
-- Song search uses the public iTunes and Deezer APIs, with 30-second previews only. Recognition
+- Song search uses the public iTunes and Deezer APIs. The optional full-song import uses JioSaavn's
+  unofficial web API: it is off by default, meant for testing, and must stay off for a public or
+  commercial launch. Recognition
   uses the Shazam API on RapidAPI.
 - Full licence review: [docs/04](docs/04-tech-stack-and-licensing.md).
 
