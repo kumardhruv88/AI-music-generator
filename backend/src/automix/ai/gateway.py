@@ -130,7 +130,8 @@ class LLMGateway:
             raise InvalidParams("Input is too long for this operation.", code="INPUT_TOO_LONG")
 
         if req.cacheable and (hit := self._cache.get(req.cache_key())) is not None:
-            self.metrics.record(f"{req.task}:{hit.provider}", latency_ms=0, ok=True, cached=True)
+            self.metrics.record(f"{req.task}:{hit.provider}:{hit.model}", latency_ms=0, ok=True,
+                                cached=True)
             return GatewayResult(parse(hit.text), hit)
 
         canary = new_canary()
