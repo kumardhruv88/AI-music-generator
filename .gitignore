@@ -72,3 +72,6 @@ logs/
 
 # ── Backend local runtime data (SQLite DB, generated files) ────────────
 backend/data/
+
+# generated test audio (infra/samples/make_test_pack.py)
+test-pack/
