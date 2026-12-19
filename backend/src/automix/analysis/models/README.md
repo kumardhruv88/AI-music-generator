@@ -23,8 +23,8 @@ numpy by `automix.analysis.heads`. Input is the embedding concatenated with
 
 | File | What it is |
 | --- | --- |
-| `genre_head.npz` | FMA top-level genre, softmax. Overrides AudioSet's genre unless AudioSet's pick is a finer subgenre of it (rock -> metal). |
-| `instrument_head.npz` | OpenMIC-2018's 20 instruments incl. voice, sigmoid with per-class thresholds. Sets instruments and `has_vocals`. |
+| `genre_head.npz` | *Not shipped.* FMA top-level genre, softmax. The first run (2,194 training tracks) scored 0.771 accuracy against AudioSet's 0.839 on the same test clips (Folk and Pop F1 0), so genre stays with AudioSet. When present it overrides AudioSet's genre unless AudioSet's pick is a finer subgenre (rock -> metal). |
+| `instrument_head.npz` | OpenMIC-2018's 20 instruments incl. voice, sigmoid with per-class thresholds. Sets instruments and `has_vocals`. Test mAP 0.861 / macro F1 0.800 vs AudioSet mapping 0.835 / 0.733 (5,085 clips). |
 | `heads_metrics.json`, `heads_report.md` | Test-split scores next to the zero-shot AudioSet mapping they replace. |
 
 Heads only load for the tagger model they were trained on (`tagger` field, mn10_as).

@@ -1,0 +1,406 @@
+{
+  "genre": {
+    "classes": [
+      "Classical",
+      "Electronic",
+      "Experimental",
+      "Folk",
+      "Hip-Hop",
+      "Instrumental",
+      "Pop",
+      "Rock"
+    ],
+    "train_counts": {
+      "Classical": 229,
+      "Electronic": 598,
+      "Experimental": 275,
+      "Folk": 108,
+      "Hip-Hop": 366,
+      "Instrumental": 122,
+      "Pop": 62,
+      "Rock": 434
+    },
+    "n": {
+      "train": 2194,
+      "val": 340,
+      "test": 259
+    },
+    "chosen": {
+      "hidden": 256,
+      "weight_decay": 0.0001,
+      "val": 0.7336,
+      "seconds": 1.5
+    },
+    "grid": [
+      {
+        "hidden": 0,
+        "weight_decay": 0.0001,
+        "val": 0.7152,
+        "seconds": 7.3
+      },
+      {
+        "hidden": 0,
+        "weight_decay": 0.001,
+        "val": 0.6653,
+        "seconds": 0.2
+      },
+      {
+        "hidden": 0,
+        "weight_decay": 0.01,
+        "val": 0.6768,
+        "seconds": 0.2
+      },
+      {
+        "hidden": 0,
+        "weight_decay": 0.05,
+        "val": 0.6878,
+        "seconds": 0.2
+      },
+      {
+        "hidden": 256,
+        "weight_decay": 0.0001,
+        "val": 0.7336,
+        "seconds": 1.5
+      },
+      {
+        "hidden": 256,
+        "weight_decay": 0.001,
+        "val": 0.7093,
+        "seconds": 1.5
+      },
+      {
+        "hidden": 256,
+        "weight_decay": 0.01,
+        "val": 0.7105,
+        "seconds": 1.4
+      },
+      {
+        "hidden": 256,
+        "weight_decay": 0.05,
+        "val": 0.6903,
+        "seconds": 1.4
+      }
+    ],
+    "test_accuracy": 0.6834,
+    "test_macro_f1": 0.4715,
+    "test_balanced_accuracy": 0.5775,
+    "per_class_f1": {
+      "Classical": 0.9057,
+      "Electronic": 0.7162,
+      "Experimental": 0.2963,
+      "Folk": 0.0,
+      "Hip-Hop": 0.7429,
+      "Instrumental": 0.2,
+      "Pop": 0.0,
+      "Rock": 0.9111
+    },
+    "confusion": [
+      [
+        48,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        53,
+        10,
+        1,
+        11,
+        10,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        4,
+        1,
+        1,
+        0,
+        0,
+        2
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        0,
+        26,
+        1,
+        0,
+        0
+      ],
+      [
+        9,
+        1,
+        4,
+        13,
+        0,
+        5,
+        0,
+        1
+      ],
+      [
+        0,
+        7,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        2,
+        41
+      ]
+    ],
+    "baseline_audioset": {
+      "classes": [
+        "Classical",
+        "Electronic",
+        "Folk",
+        "Hip-Hop",
+        "Pop",
+        "Rock"
+      ],
+      "n": 218,
+      "accuracy": 0.8394,
+      "macro_f1": 0.5958,
+      "head_accuracy_same_clips": 0.7706,
+      "head_macro_f1_same_clips": 0.5678
+    }
+  },
+  "instruments": {
+    "classes": [
+      "accordion",
+      "banjo",
+      "bass",
+      "cello",
+      "clarinet",
+      "cymbals",
+      "drums",
+      "flute",
+      "guitar",
+      "mallet_percussion",
+      "mandolin",
+      "organ",
+      "piano",
+      "saxophone",
+      "synthesizer",
+      "trombone",
+      "trumpet",
+      "ukulele",
+      "violin",
+      "voice"
+    ],
+    "n": {
+      "train": 12678,
+      "val": 2237,
+      "test": 5085
+    },
+    "chosen": {
+      "hidden": 256,
+      "weight_decay": 0.05,
+      "val": 0.8766,
+      "seconds": 9.2
+    },
+    "grid": [
+      {
+        "hidden": 0,
+        "weight_decay": 0.0001,
+        "val": 0.8194,
+        "seconds": 1.7
+      },
+      {
+        "hidden": 0,
+        "weight_decay": 0.001,
+        "val": 0.8179,
+        "seconds": 1.7
+      },
+      {
+        "hidden": 0,
+        "weight_decay": 0.01,
+        "val": 0.8227,
+        "seconds": 1.9
+      },
+      {
+        "hidden": 0,
+        "weight_decay": 0.05,
+        "val": 0.8228,
+        "seconds": 1.9
+      },
+      {
+        "hidden": 256,
+        "weight_decay": 0.0001,
+        "val": 0.8749,
+        "seconds": 8.5
+      },
+      {
+        "hidden": 256,
+        "weight_decay": 0.001,
+        "val": 0.8764,
+        "seconds": 8.6
+      },
+      {
+        "hidden": 256,
+        "weight_decay": 0.01,
+        "val": 0.8763,
+        "seconds": 8.5
+      },
+      {
+        "hidden": 256,
+        "weight_decay": 0.05,
+        "val": 0.8766,
+        "seconds": 9.2
+      }
+    ],
+    "test_map": 0.861,
+    "test_macro_f1": 0.8,
+    "baseline_audioset_map": 0.835,
+    "baseline_audioset_macro_f1": 0.7329,
+    "per_class": {
+      "accordion": {
+        "ap": 0.7565,
+        "f1": 0.6559,
+        "threshold": 0.35,
+        "baseline_ap": 0.7415
+      },
+      "banjo": {
+        "ap": 0.7822,
+        "f1": 0.6879,
+        "threshold": 0.45,
+        "baseline_ap": 0.7504
+      },
+      "bass": {
+        "ap": 0.8049,
+        "f1": 0.6751,
+        "threshold": 0.575,
+        "baseline_ap": 0.5157
+      },
+      "cello": {
+        "ap": 0.9039,
+        "f1": 0.839,
+        "threshold": 0.35,
+        "baseline_ap": 0.8881
+      },
+      "clarinet": {
+        "ap": 0.5617,
+        "f1": 0.5388,
+        "threshold": 0.2,
+        "baseline_ap": 0.5359
+      },
+      "cymbals": {
+        "ap": 0.9865,
+        "f1": 0.9592,
+        "threshold": 0.2,
+        "baseline_ap": 0.9755
+      },
+      "drums": {
+        "ap": 0.9848,
+        "f1": 0.9428,
+        "threshold": 0.525,
+        "baseline_ap": 0.9779
+      },
+      "flute": {
+        "ap": 0.7472,
+        "f1": 0.6004,
+        "threshold": 0.25,
+        "baseline_ap": 0.7112
+      },
+      "guitar": {
+        "ap": 0.9972,
+        "f1": 0.9789,
+        "threshold": 0.5,
+        "baseline_ap": 0.9936
+      },
+      "mallet_percussion": {
+        "ap": 0.9146,
+        "f1": 0.827,
+        "threshold": 0.3,
+        "baseline_ap": 0.893
+      },
+      "mandolin": {
+        "ap": 0.6689,
+        "f1": 0.6612,
+        "threshold": 0.325,
+        "baseline_ap": 0.7132
+      },
+      "organ": {
+        "ap": 0.6951,
+        "f1": 0.6805,
+        "threshold": 0.45,
+        "baseline_ap": 0.6792
+      },
+      "piano": {
+        "ap": 0.9945,
+        "f1": 0.9653,
+        "threshold": 0.6,
+        "baseline_ap": 0.9886
+      },
+      "saxophone": {
+        "ap": 0.9454,
+        "f1": 0.859,
+        "threshold": 0.525,
+        "baseline_ap": 0.9246
+      },
+      "synthesizer": {
+        "ap": 0.9763,
+        "f1": 0.9722,
+        "threshold": 0.7,
+        "baseline_ap": 0.9761
+      },
+      "trombone": {
+        "ap": 0.8343,
+        "f1": 0.7789,
+        "threshold": 0.3,
+        "baseline_ap": 0.8179
+      },
+      "trumpet": {
+        "ap": 0.8972,
+        "f1": 0.8011,
+        "threshold": 0.225,
+        "baseline_ap": 0.8509
+      },
+      "ukulele": {
+        "ap": 0.8013,
+        "f1": 0.7006,
+        "threshold": 0.275,
+        "baseline_ap": 0.8054
+      },
+      "violin": {
+        "ap": 0.9758,
+        "f1": 0.9184,
+        "threshold": 0.55,
+        "baseline_ap": 0.9761
+      },
+      "voice": {
+        "ap": 0.9921,
+        "f1": 0.9584,
+        "threshold": 0.2,
+        "baseline_ap": 0.9851
+      }
+    }
+  }
+}
