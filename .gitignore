@@ -67,13 +67,3 @@ desktop.ini
 # ── Logs ────────────────────────────────────────────────────────────────
 *.log
 logs/
-
-# ── Local scratch notes from the legacy project (not product docs) ──────
-/COMPLETION_SUMMARY.md
-/COMBINED_TRAINING_*.md
-/CONTEXT.md
-/INTEGRATION_GUIDE.md
-/MEDLEYDB_*.md
-/QUICK_REFERENCE.md
-/START_HERE.md
-/prompt.txt
