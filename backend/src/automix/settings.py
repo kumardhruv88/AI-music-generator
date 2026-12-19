@@ -46,10 +46,12 @@ class Settings(BaseSettings):
         default=None, validation_alias=AliasChoices("AUTOMIX_GROQ_API_KEY", "GROQ_API_KEY")
     )
     groq_model: str = "llama-3.3-70b-versatile"
+    groq_fast_model: str = "llama-3.1-8b-instant"
     gemini_api_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_GEMINI_API_KEY", "GEMINI_API_KEY")
     )
     gemini_model: str = "gemini-2.5-flash"
+    gemini_fast_model: str = "gemini-2.5-flash-lite"
     openrouter_api_key: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("AUTOMIX_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"),
