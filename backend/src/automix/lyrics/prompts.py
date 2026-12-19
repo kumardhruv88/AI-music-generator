@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from automix.ai.guardrails import UNTRUSTED_DATA_NOTICE, wrap_untrusted
 from automix.lyrics.schemas import LyricsRequest
 
 STRUCTURES: dict[str, list[str]] = {
@@ -27,7 +28,9 @@ Rules:
 - Keep a consistent rhythm: similar syllable counts in matching lines, natural rhymes, concrete imagery.
 - Intro and Outro are 1-2 short lines; verses 4-8 lines; choruses 4-6 lines.
 - Write fully original lyrics. Never quote or imitate existing songs and never name real artists.
-- No hateful, sexual or violent content involving real people or minors."""
+- No hateful, sexual or violent content involving real people or minors.
+
+""" + UNTRUSTED_DATA_NOTICE
 
 
 def syllable_hint(bpm: int | None) -> str:
@@ -46,13 +49,18 @@ def build_user_prompt(req: LyricsRequest) -> str:
     sections = " -> ".join(STRUCTURES[req.structure])
     idea = req.prompt or req.subject or f"a {req.mood} {req.genre} song"
     lines = [
-        f"Write a {req.mood} {req.genre} song in {req.language}.",
-        f"Song idea: {idea}",
+        "Write a song with these settings:",
+        # One compact block instead of one tag per field keeps the prompt short (tokens).
+        wrap_untrusted(
+            "settings", f"genre: {req.genre} | mood: {req.mood} | language: {req.language}"
+        ),
+        "Song idea:",
+        wrap_untrusted("idea", idea),
     ]
     if req.subject and req.prompt:
-        lines.append(f"Topic to focus on: {req.subject}")
+        lines += ["Topic to focus on:", wrap_untrusted("topic", req.subject)]
     if req.title:
-        lines.append(f"Use this exact title: {req.title}")
+        lines += ["Use this exact title:", wrap_untrusted("title", req.title)]
     lines += [
         f"Section order: {sections}",
         syllable_hint(req.bpm),
