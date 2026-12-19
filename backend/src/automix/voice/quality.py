@@ -19,9 +19,8 @@ Verdict = Literal["pass", "warn", "fail"]
 
 MIN_SECONDS, GOOD_SECONDS, MAX_SECONDS = 5.0, 10.0, 180.0
 SILENCE_DB = -50.0
-# Calibrated on synthetic voice + white noise (fail ~ SNR < 4 dB, warn ~ SNR < 10 dB). Re-check
-# against real phone recordings once the beta collects some (docs/features/F12).
-FAIL_CLARITY_DB, WARN_CLARITY_DB = 8.0, 15.0
+# SNR thresholds (dB). Fail is unusable for cloning; warn is usable but will sound noisier.
+FAIL_SNR_DB, WARN_SNR_DB = 5.0, 15.0
 
 
 @dataclass
@@ -30,7 +29,7 @@ class QualityReport:
     score: int  # 0..100, used to rank samples for the reference
     duration_s: float
     voiced_s: float
-    clarity_db: float  # harmonic-to-noise ratio of the voiced frames
+    snr_db: float  # estimated signal-to-noise ratio (see estimate_snr_db)
     clipping_pct: float
     silence_pct: float
     peak_db: float
@@ -53,7 +52,7 @@ def analyse(audio: Audio) -> QualityReport:
     voiced_s = float(track.voiced.sum() * hop_s)
     silence_pct = float(100 * (1 - loud.mean())) if db.size else 100.0
     active = db[loud] if loud.any() else db
-    clarity = harmonic_to_noise_db(track.voicing[track.voiced])
+    snr = estimate_snr_db(db, track.voicing[track.voiced])
     clipping = float(100 * np.mean(np.abs(audio.samples) >= 0.999))
     peak = peak_db(audio)
 
@@ -78,10 +77,10 @@ def analyse(audio: Audio) -> QualityReport:
     elif clipping > 0.1:
         issues.append("Slight clipping detected. Lower the input gain a little.")
         warn = True
-    if clarity < FAIL_CLARITY_DB:
+    if snr < FAIL_SNR_DB:
         issues.append("Too much background noise. Record somewhere quieter.")
         fail = True
-    elif clarity < WARN_CLARITY_DB:
+    elif snr < WARN_SNR_DB:
         issues.append("Some background noise. A quieter room will improve your voice.")
         warn = True
     if peak < -30 and active.size:
@@ -91,32 +90,43 @@ def analyse(audio: Audio) -> QualityReport:
         issues.append("Lots of silence. Trim the pauses or keep singing.")
         warn = True
 
-    score = _score(voiced_s, clarity, clipping, silence_pct)
+    score = _score(voiced_s, snr, clipping, silence_pct)
     verdict: Verdict = "fail" if fail else ("warn" if warn else "pass")
     return QualityReport(
         verdict=verdict, score=score, duration_s=round(duration, 2),
-        voiced_s=round(voiced_s, 2), clarity_db=round(clarity, 1),
+        voiced_s=round(voiced_s, 2), snr_db=round(snr, 1),
         clipping_pct=round(clipping, 3), silence_pct=round(silence_pct, 1),
         peak_db=round(peak, 1), median_f0_hz=_round(track.median_f0()), issues=issues,
     )
 
 
-def harmonic_to_noise_db(voicing: np.ndarray) -> float:
-    """HNR from normalised-autocorrelation peaks (Boersma 1993): 10*log10(r / (1 - r)).
+def estimate_snr_db(frame_levels_db: np.ndarray, voicing: np.ndarray) -> float:
+    """SNR estimate that works for both speech and continuous singing.
 
-    Background noise or music lowers periodicity, so this measures how clean the voice is,
-    and works whether or not the take has pauses (a loud/quiet energy ratio does not).
+    Two estimators, each blind where the other sees:
+    - Level range (90th - 10th percentile frame level): pauses reveal the noise floor. Great
+      for speech (~SNR + 6 dB), useless for an unbroken sung note (no pauses, range ~0).
+    - Harmonic-to-noise ratio (Boersma 1993: 10*log10(r / (1 - r)) from autocorrelation peaks):
+      noise lowers periodicity. Great for sustained notes (~SNR + 4 dB), but clean speech
+      scores only ~7 dB because consonants are aperiodic.
+    Taking the larger corrected estimate tracks true SNR within a few dB for both (measured on
+    Windows-TTS speech and synthetic vibrato voice with white noise at 0-30 dB SNR).
     """
-    if voicing.size == 0:
-        return 0.0
-    r = np.clip(np.median(voicing), 1e-6, 1 - 1e-4)
-    return float(min(40.0, 10 * np.log10(r / (1 - r))))
+    level_est = 0.0
+    if frame_levels_db.size:
+        level_range = np.percentile(frame_levels_db, 90) - np.percentile(frame_levels_db, 10)
+        level_est = float(level_range) - 6.0
+    hnr_est = 0.0
+    if voicing.size:
+        r = float(np.clip(np.median(voicing), 1e-6, 1 - 1e-4))
+        hnr_est = 10 * np.log10(r / (1 - r)) - 4.0
+    return float(np.clip(max(level_est, hnr_est), 0.0, 60.0))
 
 
-def _score(voiced_s: float, clarity: float, clipping: float, silence_pct: float) -> int:
+def _score(voiced_s: float, snr: float, clipping: float, silence_pct: float) -> int:
     s = (
         40 * min(1.0, voiced_s / 20.0)
-        + 35 * float(np.clip((clarity - FAIL_CLARITY_DB) / 20, 0, 1))
+        + 35 * float(np.clip((snr - FAIL_SNR_DB) / 25, 0, 1))
         + 15 * float(np.clip(1 - clipping / 1.0, 0, 1))
         + 10 * float(np.clip(1 - silence_pct / 100, 0, 1))
     )
