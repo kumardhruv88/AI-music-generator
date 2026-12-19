@@ -18,7 +18,7 @@ export default function WavePlayer({ url, height = 80, color = "229, 57, 53" }) 
       cursorColor: "rgba(255, 255, 255, 0.6)",
       barWidth: 3, barGap: 2, barRadius: 3, height, normalize: true,
     });
-    ws.load(url);
+    ws.load(url).catch(() => {}); // aborted when the url changes or the player unmounts
     ws.on("ready", () => setReady(true));
     ws.on("play", () => setPlaying(true));
     ws.on("pause", () => setPlaying(false));
