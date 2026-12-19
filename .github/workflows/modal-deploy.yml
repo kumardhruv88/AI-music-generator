@@ -1,0 +1,33 @@
+name: Deploy Seed-VC to Modal
+
+on:
+  push:
+    branches: [main]
+    paths: ["infra/modal/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: modal-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - name: Skip when Modal is not configured
+        if: env.MODAL_TOKEN_ID == '' || env.MODAL_TOKEN_SECRET == ''
+        run: echo "::notice::Add MODAL_TOKEN_ID and MODAL_TOKEN_SECRET repo secrets to deploy."
+      - uses: actions/checkout@v4
+        if: env.MODAL_TOKEN_ID != '' && env.MODAL_TOKEN_SECRET != ''
+      - uses: actions/setup-python@v5
+        if: env.MODAL_TOKEN_ID != '' && env.MODAL_TOKEN_SECRET != ''
+        with:
+          python-version: "3.12"
+      - name: Deploy
+        if: env.MODAL_TOKEN_ID != '' && env.MODAL_TOKEN_SECRET != ''
+        run: |
+          pip install modal
+          modal deploy infra/modal/seed_vc_app.py
