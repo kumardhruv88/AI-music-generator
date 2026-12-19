@@ -40,7 +40,7 @@ from automix.separation import (
     Separator,
 )
 from automix.settings import Settings
-from automix.songs import DeezerSearch, ITunesSearch, SongSearchService
+from automix.songs import DeezerSearch, ITunesSearch, PreviewFetcher, SongSearchService
 from automix.storage import FileService, LocalBlobStore
 from automix.voice.agent import VoiceAgent
 from automix.voice.consent import GroqWhisperTranscriber, Transcriber
@@ -170,7 +170,8 @@ def build_services(
     available = {"itunes": ITunesSearch(settings.itunes_country, transport=transport),
                  "deezer": DeezerSearch(transport=transport)}
     songs = SongSearchService(
-        [available[n] for n in _csv(settings.song_search_providers) if n in available], metrics)
+        [available[n] for n in _csv(settings.song_search_providers) if n in available], metrics,
+        previews=PreviewFetcher(transport=transport))
 
     if separator is _DEFAULT:
         separator = build_separator(settings, transport)

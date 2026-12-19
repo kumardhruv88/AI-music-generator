@@ -90,3 +90,84 @@ def test_normalise_strips_brackets_and_accents():
 def test_search_endpoint_validates_before_any_network_call(client):
     res = client.get("/v1/songs/search", params={"q": "x"})
     assert res.status_code == 400 and res.json()["code"] == "INVALID_PARAMS"
+
+
+# ── preview import ──────────────────────────────────────────────────────────────────────────
+from automix.songs import PreviewFetcher, preview_allowed  # noqa: E402
+
+ITUNES_PREVIEW = "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview/x/mzaf_1.plus.aac.p.m4a"
+DEEZER_PREVIEW = "https://cdns-preview-d.dzcdn.net/stream/c-abc-1.mp3"
+
+
+@pytest.mark.parametrize("url,ok", [
+    (ITUNES_PREVIEW, True),
+    (DEEZER_PREVIEW, True),
+    ("http://audio-ssl.itunes.apple.com/a.m4a", False),  # https only
+    ("https://evil.com/itunes.apple.com.m4a", False),
+    ("https://itunes.apple.com.evil.com/a.m4a", False),
+    ("https://169.254.169.254/latest/meta-data", False),
+    ("https://localhost/a.mp3", False),
+    ("not a url", False),
+])
+def test_preview_host_allowlist(url, ok):
+    assert preview_allowed(url) is ok
+
+
+def _fetcher(handler, **kw):
+    return PreviewFetcher(transport=httpx.MockTransport(handler), **kw)
+
+
+def test_fetch_follows_redirects_only_within_allowed_hosts():
+    def ok(request):
+        if request.url.host == "audio-ssl.itunes.apple.com":
+            return httpx.Response(302, headers={"location": "https://a1.mzstatic.com/p.m4a"})
+        return httpx.Response(200, content=b"audio")
+
+    assert _fetcher(ok).fetch(ITUNES_PREVIEW) == b"audio"
+
+    seen = []
+
+    def bad(request):
+        seen.append(request.url.host)
+        return httpx.Response(302, headers={"location": "http://10.0.0.1/admin"})
+
+    with pytest.raises(InvalidParams):
+        _fetcher(bad).fetch(ITUNES_PREVIEW)
+    assert seen == ["audio-ssl.itunes.apple.com"]  # the internal host is never requested
+
+
+def test_fetch_refuses_disallowed_url_without_a_request():
+    def never(request):
+        raise AssertionError("no request expected")
+
+    with pytest.raises(InvalidParams):
+        _fetcher(never).fetch("https://example.com/a.mp3")
+
+
+def test_fetch_caps_size_and_reports_upstream_errors():
+    with pytest.raises(InvalidParams, match="too large"):
+        _fetcher(lambda r: httpx.Response(200, content=b"x" * 100), max_bytes=10).fetch(
+            DEEZER_PREVIEW)
+    with pytest.raises(ProviderError):
+        _fetcher(lambda r: httpx.Response(404)).fetch(DEEZER_PREVIEW)
+
+
+def test_preview_import_endpoint_adds_clip_to_library(make_client):
+    import numpy as np
+
+    from automix.audio import io as aio
+
+    wav = aio.encode(aio.from_array(np.zeros((22050 * 3, 2), np.float32), 22050), "wav")
+    client = make_client()
+    client.app.state.services.songs.previews = _fetcher(lambda r: httpx.Response(200, content=wav))
+    body = {"preview_url": DEEZER_PREVIEW, "title": "Tum Hi Ho", "artist": "Arijit Singh"}
+    res = client.post("/v1/songs/preview", json=body, headers={"X-Client-Id": "me"})
+    assert res.status_code == 201, res.text
+    out = res.json()
+    assert out["filename"] == "Arijit Singh - Tum Hi Ho (30s preview).mp3"
+    assert out["duration"] == pytest.approx(3, abs=0.1)
+    again = client.post("/v1/songs/preview", json=body, headers={"X-Client-Id": "me"}).json()
+    assert again["deduplicated"] and again["file_id"] == out["file_id"]
+
+    bad = client.post("/v1/songs/preview", json={"preview_url": "https://example.com/x.mp3"})
+    assert bad.status_code == 400

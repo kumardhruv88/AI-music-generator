@@ -6,7 +6,8 @@ Keyless public APIs, tried in order with failover:
   `{"data": [], "total": 218}`, so an empty page with a non-zero total counts as *unavailable*,
   not as "no results".
 Results are metadata only (title, artist, artwork, preview); the full audio comes from the
-user's upload (owner decision, 2026-12-19).
+user's upload (owner decision, 2026-12-19). PreviewFetcher can also bring a result's ~30 s
+preview into the library, so a first cover can be tried before uploading the whole song.
 """
 
 from __future__ import annotations
@@ -121,10 +122,59 @@ class DeezerSearch(_HttpProvider):
         ) for item in data if item.get("id")]
 
 
+# Preview CDNs of the catalogues we search. Anything else is refused, so this endpoint can't be
+# used to make the server fetch arbitrary (or internal) URLs.
+PREVIEW_HOSTS = ("itunes.apple.com", "mzstatic.com", "dzcdn.net", "deezer.com")
+MAX_PREVIEW_BYTES = 5 << 20  # a 30 s AAC/MP3 preview is ~0.5-1 MB
+
+
+def preview_allowed(url: str) -> bool:
+    try:
+        parsed = httpx.URL(url)
+    except (httpx.InvalidURL, TypeError):
+        return False
+    host = (parsed.host or "").lower()
+    return parsed.scheme == "https" and any(
+        host == h or host.endswith("." + h) for h in PREVIEW_HOSTS)
+
+
+class PreviewFetcher:
+    """Downloads a search result's preview clip, following redirects only within PREVIEW_HOSTS."""
+
+    def __init__(self, timeout_s: float = 15.0, transport: httpx.BaseTransport | None = None,
+                 max_bytes: int = MAX_PREVIEW_BYTES):
+        self.timeout_s, self.transport, self.max_bytes = timeout_s, transport, max_bytes
+
+    def fetch(self, url: str) -> bytes:
+        with httpx.Client(timeout=self.timeout_s, transport=self.transport) as client:
+            for _ in range(4):
+                if not preview_allowed(url):
+                    raise InvalidParams("Previews can only be imported from iTunes or Deezer.")
+                try:
+                    with client.stream("GET", url, headers={"User-Agent": "AutoMixAI"}) as r:
+                        if r.is_redirect and "location" in r.headers:
+                            url = str(r.url.join(r.headers["location"]))
+                            continue
+                        if r.status_code != 200:
+                            raise ProviderError(
+                                f"The preview is unavailable (HTTP {r.status_code}).")
+                        data = bytearray()
+                        for chunk in r.iter_bytes():
+                            data += chunk
+                            if len(data) > self.max_bytes:
+                                raise InvalidParams("That preview is too large to import.")
+                        return bytes(data)
+                except httpx.HTTPError as exc:
+                    raise ProviderError("Could not download the preview. Try again.") from exc
+        raise ProviderError("The preview redirected too many times.")
+
+
 class SongSearchService:
     def __init__(self, providers: list[SongSearchProvider], metrics: AIMetrics | None = None,
-                 ttl_s: float = 3600, cache_size: int = 512):
+                 ttl_s: float = 3600, cache_size: int = 512,
+                 previews: PreviewFetcher | None = None):
         self.providers = providers
+        self.previews = previews or PreviewFetcher()
         self.metrics = metrics or AIMetrics()
         self.ttl_s, self.cache_size = ttl_s, cache_size
         self._cache: OrderedDict[str, tuple[float, list[SongResult]]] = OrderedDict()
