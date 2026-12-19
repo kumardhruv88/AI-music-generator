@@ -28,7 +28,7 @@ jobs:
           python-version: "3.11"
       - name: Install export toolchain (CPU torch)
         run: |
-          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.1 torchaudio==2.4.1
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.1 torchaudio==2.4.1 torchvision==0.19.1
           pip install onnx==1.16.2 onnxruntime==1.19.2 numpy==1.26.4
       - name: Fetch EfficientAT
         run: |
@@ -36,11 +36,26 @@ jobs:
           git -C /tmp/EfficientAT checkout "$EFFICIENTAT_COMMIT"
       - name: Export and verify
         working-directory: /tmp/EfficientAT
-        run: python "$GITHUB_WORKSPACE/infra/models/export_efficientat.py" /tmp/EfficientAT "$GITHUB_WORKSPACE/$OUT" mn04_as,mn10_as
+        run: |
+          set -o pipefail
+          python "$GITHUB_WORKSPACE/infra/models/export_efficientat.py" /tmp/EfficientAT \
+            "$GITHUB_WORKSPACE/$OUT" mn04_as,mn10_as 2>&1 | tee /tmp/export.log
+      # Workflow logs need a GitHub login to read; publish the export log in the repo on failure.
+      - name: Publish failure log
+        if: failure()
+        run: |
+          cp /tmp/export.log infra/models/export-failure.log || echo "no log" > infra/models/export-failure.log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add infra/models/export-failure.log
+          git commit -m "chore(models): tagger export failure log"
+          git pull --rebase origin main
+          git push origin HEAD:main
       - name: Commit artefacts
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q --ignore-unmatch infra/models/export-failure.log
           git add "$OUT"
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
           git commit -m "chore(models): export EfficientAT taggers to ONNX" -m "Built by the export-tagger workflow from EfficientAT@${EFFICIENTAT_COMMIT}."
