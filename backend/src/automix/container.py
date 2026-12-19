@@ -18,6 +18,7 @@ from automix.ai.prompt_guard import PromptGuard, build_prompt_guard
 from automix.ai.providers import ChatProvider, build_providers
 from automix.analysis.service import AnalysisService
 from automix.analysis.tagger import AudioTagger
+from automix.beat.service import VoiceToBeatParams, VoiceToBeatService
 from automix.db import Database
 from automix.jobs import JobService
 from automix.lyrics.service import LyricsService
@@ -64,6 +65,7 @@ class Services:
     analysis: AnalysisService | None = None
     mixer: MixService | None = None
     recognition: RecognitionService | None = None
+    voice_to_beat: VoiceToBeatService | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -166,6 +168,10 @@ def build_services(
                                     settings.shazam_host, transport=transport)]
                        if settings.rapidapi_key else [])
     recognition = RecognitionService(recognizers)
+    voice_to_beat = VoiceToBeatService(
+        files, music if router.configured else None,
+        output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
+        audio_format=settings.music_audio_format)
 
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
@@ -176,10 +182,12 @@ def build_services(
                   precheck=lambda p, client_id: studio.check_cover(p, client_id))
     jobs.register("voice_song", VoiceSongParams, lambda p, ctx: studio.voice_song(p, ctx),
                   precheck=lambda p, client_id: studio.check_voice_song(p, client_id))
+    jobs.register("voice_to_beat", VoiceToBeatParams, lambda p, ctx: voice_to_beat.run(p, ctx),
+                  precheck=lambda p, client_id: voice_to_beat.check(p, client_id))
 
     return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
                     voices, songs, separation, converter, agent, studio, analysis, mixer,
-                    recognition)
+                    recognition, voice_to_beat)
 
 
 def build_separator(settings: Settings,
