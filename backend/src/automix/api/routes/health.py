@@ -1,0 +1,24 @@
+"""Liveness and readiness."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+
+from automix import __version__
+from automix.api.deps import get_services
+from automix.container import Services
+
+router = APIRouter(tags=["health"])
+
+
+@router.get("/health")
+def health(services: Services = Depends(get_services)) -> dict:
+    """Cheap check for uptime monitors; also reports which capabilities are configured."""
+    return {
+        "status": "ok",
+        "version": __version__,
+        "capabilities": {
+            "lyrics": services.gateway.configured,
+            "music": services.router.configured,
+        },
+    }
