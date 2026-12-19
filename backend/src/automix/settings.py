@@ -92,9 +92,14 @@ class Settings(BaseSettings):
     prompt_guard_threshold: float = Field(default=0.8, gt=0, lt=1)
     prompt_guard_fail_closed: bool = False
 
+    # Uploads
+    max_upload_mb: int = Field(default=50, ge=1, le=500)
+    max_upload_duration_s: float = Field(default=900, gt=0)
+
     # Abuse protection (per client IP, per hour)
     rate_limit_lyrics_per_hour: int = 60
     rate_limit_generate_per_hour: int = 20
+    rate_limit_upload_per_hour: int = 60
     # Number of reverse proxies in front of the API (Render = 1). Their X-Forwarded-For entry is
     # trusted for the client IP; 0 means use the socket peer (spoofing-safe default).
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
