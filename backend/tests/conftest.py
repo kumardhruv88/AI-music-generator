@@ -54,13 +54,15 @@ def llm():
 def make_client(tmp_path, llm):
     clients = []
 
-    def factory(*, llm_providers=None, music_providers=None, transcriber=None, **overrides):
+    def factory(*, llm_providers=None, music_providers=None, transcriber=None, recognizers=None,
+                **overrides):
         settings = make_settings(tmp_path, **overrides)
         services = build_services(
             settings,
             llm_providers=[llm] if llm_providers is None else llm_providers,
             music_providers=[MockMusicProvider()] if music_providers is None else music_providers,
             transcriber=transcriber,
+            recognizers=recognizers,
         )
         client = TestClient(create_app(services=services))
         client.__enter__()
