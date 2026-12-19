@@ -55,7 +55,7 @@ def make_client(tmp_path, llm):
     clients = []
 
     def factory(*, llm_providers=None, music_providers=None, transcriber=None, recognizers=None,
-                **overrides):
+                tagger=None, **overrides):
         settings = make_settings(tmp_path, **overrides)
         services = build_services(
             settings,
@@ -63,6 +63,7 @@ def make_client(tmp_path, llm):
             music_providers=[MockMusicProvider()] if music_providers is None else music_providers,
             transcriber=transcriber,
             recognizers=recognizers,
+            **({"tagger": tagger} if tagger is not None else {}),
         )
         client = TestClient(create_app(services=services))
         client.__enter__()
