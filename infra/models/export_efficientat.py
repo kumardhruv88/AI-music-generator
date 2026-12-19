@@ -1,7 +1,9 @@
 """Export EfficientAT AudioSet taggers to ONNX (runs in GitHub Actions; needs torch).
 
 Outputs, for each model, into OUT_DIR:
-  efficientat_<name>.onnx     input "mel" [1, 1, 128, frames] -> "probs" [1, 527] (sigmoid)
+  efficientat_<name>.onnx     input "mel" [1, 1, 128, frames] -> "probs" [1, 527] (sigmoid) and
+                              "embedding" [1, D] (the pooled features the AudioSet head reads;
+                              D = 960 for mn10, 384 for mn04), used by our own trained heads
   efficientat_mel_basis.npy   [128, 513] Kaldi mel filterbank used by the preprocessing
   efficientat_reference.npz   a fixed test waveform with torch's mel and probabilities, so the
                               backend's numpy preprocessing and the ONNX model can be verified
@@ -38,9 +40,9 @@ class Tagger(torch.nn.Module):
         super().__init__()
         self.net = net
 
-    def forward(self, mel: torch.Tensor) -> torch.Tensor:
-        logits, _ = self.net(mel)
-        return torch.sigmoid(logits)
+    def forward(self, mel: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        logits, features = self.net(mel)
+        return torch.sigmoid(logits), features.reshape(mel.shape[0], -1)
 
 
 def reference_wave() -> np.ndarray:
@@ -77,17 +79,21 @@ def main() -> None:
         model = Tagger(net).eval()
         x = spec.unsqueeze(0)  # [1, 1, 128, frames]
         with torch.no_grad():
-            probs = model(x).numpy()[0]
+            probs_t, emb_t = model(x)
+        probs, emb = probs_t.numpy()[0], emb_t.numpy()[0]
         path = OUT / f"efficientat_{name}.onnx"
-        torch.onnx.export(model, (x,), str(path), input_names=["mel"], output_names=["probs"],
-                          dynamic_axes={"mel": {3: "frames"}}, opset_version=17,
+        torch.onnx.export(model, (x,), str(path), input_names=["mel"],
+                          output_names=["probs", "embedding"], dynamic_axes={"mel": {3: "frames"}}, opset_version=17,
                           do_constant_folding=True)
         sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
-        onnx_probs = sess.run(None, {"mel": x.numpy()})[0][0]
+        onnx_probs, onnx_emb = (o[0] for o in sess.run(None, {"mel": x.numpy()}))
         diff = float(np.abs(onnx_probs - probs).max())
-        print(f"{name}: {path.stat().st_size / 1e6:.2f} MB, max |onnx - torch| = {diff:.2e}")
-        assert diff < 1e-3, "ONNX export does not match torch"
+        emb_diff = float(np.abs(onnx_emb - emb).max() / (np.abs(emb).max() + 1e-9))
+        print(f"{name}: {path.stat().st_size / 1e6:.2f} MB, embedding dim {emb.shape[0]}, "
+              f"max |onnx - torch| = {diff:.2e} (embedding rel. {emb_diff:.2e})")
+        assert diff < 1e-3 and emb_diff < 1e-3, "ONNX export does not match torch"
         ref[f"probs_{name}"] = probs
+        ref[f"embedding_{name}"] = emb
         top = np.argsort(probs)[::-1][:5]
         print("   top5:", top.tolist())
 
