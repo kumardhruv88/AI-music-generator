@@ -10,6 +10,20 @@ import { api, API_BASE } from "../api";
 
 // ─── Preset styles ──────────────────────────────────────────────────────────
 
+// One-click examples shown right under the prompt box: varied genres, each with the details
+// the model follows best (instruments, mood, BPM, key). "lyrics" fills the lyrics box too.
+const EXAMPLES = [
+  { label: "Bollywood romance", prompt: "Romantic Bollywood ballad at 92 BPM in A minor, soft piano, acoustic guitar, lush strings and tabla, warm and emotional." },
+  { label: "Deep house", prompt: "Deep house groove at 122 BPM in F minor, warm sub bass, punchy four-on-the-floor kick, jazzy chord stabs and airy pads, late-night club mood." },
+  { label: "Lo-fi study", prompt: "Lo-fi hip hop beat at 80 BPM in C major, dusty drums, mellow Rhodes chords, vinyl crackle and soft upright bass, calm and cozy." },
+  { label: "UK drill", prompt: "Dark UK drill beat at 142 BPM in G minor, sliding 808 bass, skippy hi-hats, eerie choir and piano, aggressive and cold." },
+  { label: "Afrobeats", prompt: "Upbeat Afrobeats at 104 BPM in D major, log drums, shakers, bright guitar licks and warm bass, sunny dance mood." },
+  { label: "Cinematic epic", prompt: "Epic cinematic trailer music at 90 BPM in D minor, huge taiko drums, brass stabs, soaring strings and choir, heroic and intense." },
+  { label: "Indie rock", prompt: "Energetic indie rock at 128 BPM in E major, driving drums, jangly electric guitars, melodic bass, youthful and uplifting." },
+  { label: "Pop song + lyrics", prompt: "Catchy synth-pop song at 112 BPM in G major, bright synths, punchy drums, female vocals, feel-good summer vibe.",
+    lyrics: "[verse]\nCity lights are calling out my name\nEvery street is glowing like a flame\n\n[chorus]\nWe're dancing through the summer night\nHolding on, the stars are burning bright" },
+];
+
 const AI_PRESETS = [
   { label: "Cloud Trap", prompt: "A dark and melancholic cloud trap beat, with nostalgic piano, plucked bass and synth bells, at 110 BPM.", color: "#a855f7" },
   { label: "Lo-Fi Jazz Rap", prompt: "A laid back lo-fi jazz rap at 85 BPM, featuring deep sub, plucked bass, and vocal chop, with chill and jazzy relaxed moods.", color: "#06b6d4" },
@@ -294,6 +308,34 @@ export default function BeatGeneratorPage() {
               }}>
                 {prompt.length}/500
               </span>
+            </div>
+            <div style={{ marginTop: 14 }}>
+              <span style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>
+                Try an example:
+              </span>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                {EXAMPLES.map((ex) => (
+                  <button
+                    key={ex.label}
+                    type="button"
+                    title={ex.prompt}
+                    onClick={() => {
+                      setPrompt(ex.prompt);
+                      setLyrics(ex.lyrics || "");
+                      setActivePreset(null);
+                    }}
+                    style={{
+                      padding: "6px 12px", borderRadius: 999, cursor: "pointer",
+                      fontSize: "0.76rem", color: "var(--text-secondary)",
+                      background: prompt === ex.prompt ? "rgba(255,0,48,0.14)" : "rgba(255,255,255,0.03)",
+                      border: prompt === ex.prompt
+                        ? "1px solid var(--accent-primary)" : "1px solid rgba(255,255,255,0.08)",
+                    }}
+                  >
+                    {ex.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
           
