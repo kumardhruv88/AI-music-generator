@@ -8,8 +8,10 @@ from __future__ import annotations
 import io
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from math import gcd
+from pathlib import Path
 
 import numpy as np
 import soundfile as sf
@@ -21,6 +23,7 @@ from automix.errors import AppError
 NATIVE_FORMATS = {"wav", "flac", "ogg", "mp3", "aiff", "aif"}
 ENCODE_FORMATS = {"wav": ("WAV", "PCM_16"), "flac": ("FLAC", "PCM_16"), "mp3": ("MP3", None)}
 FFMPEG_TIMEOUT_S = 120
+MAX_SANE_S = 24 * 3600
 
 
 class UnsupportedAudio(AppError):
@@ -90,6 +93,69 @@ def _ffmpeg_decode(data: bytes) -> Audio | None:
     except Exception:
         return None
     return Audio(samples, int(sr)) if samples.shape[0] else None
+
+
+@dataclass(frozen=True)
+class Probe:
+    duration: float
+    sr: int
+    channels: int
+    ext: str  # container we detected, e.g. "wav", "mp3"
+
+
+_SF_FORMAT_EXT = {"WAV": "wav", "WAVEX": "wav", "FLAC": "flac", "OGG": "ogg", "MP3": "mp3",
+                  "AIFF": "aiff"}
+
+
+def probe(data: bytes) -> Probe | None:
+    """Read the header only (no full decode), so huge files cost no memory."""
+    try:
+        info = sf.info(io.BytesIO(data))
+    except Exception:
+        return None
+    if not info.samplerate or not info.frames or info.frames / info.samplerate > MAX_SANE_S:
+        return None  # missing or bogus header (e.g. a streamed file with no length)
+    return Probe(info.frames / info.samplerate, int(info.samplerate), int(info.channels),
+                 _SF_FORMAT_EXT.get(info.format, info.format.lower()))
+
+
+def transcode_to_flac(data: bytes) -> bytes | None:
+    """Convert containers libsndfile can't read (m4a/aac/webm) to FLAC once, at upload time."""
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        return None
+    # Write to a real file, not a pipe: ffmpeg seeks back to fill in the FLAC header's length,
+    # which it can't do on a pipe (the stream would then claim an absurd duration).
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "out.flac"
+        try:
+            proc = subprocess.run(
+                [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-vn",
+                 "-f", "flac", str(out)],
+                input=data, capture_output=True, timeout=FFMPEG_TIMEOUT_S, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if proc.returncode != 0 or not out.is_file():
+            return None
+        return out.read_bytes() or None
+
+
+def read_section(data: bytes, start_s: float = 0.0, end_s: float | None = None) -> Audio:
+    """Decode only [start_s, end_s): a 30 s chorus of a 5 min song never loads the whole song."""
+    info = probe(data)
+    if info is None:
+        return trim(decode(data), start_s, end_s)
+    start = max(0, round(start_s * info.sr))
+    stop = None if end_s is None else round(end_s * info.sr)
+    if stop is not None and stop <= start:
+        raise AppError("The selected section is empty.", code="INVALID_PARAMS", status_code=400)
+    samples, sr = sf.read(io.BytesIO(data), start=start, stop=stop, dtype="float32",
+                          always_2d=True)
+    if samples.shape[0] == 0:
+        raise AppError("The selected section is outside the track.", code="INVALID_PARAMS",
+                       status_code=400)
+    return Audio(samples, int(sr))
 
 
 def encode(audio: Audio, fmt: str = "wav") -> bytes:
