@@ -37,6 +37,10 @@ TEMP = Path("/kaggle/temp")
 TEMP.mkdir(parents=True, exist_ok=True)
 MODEL = "mn10_as"
 LIMIT = int(os.environ.get("LIMIT", "0"))  # >0: quick smoke run
+# "commercial" (default, what ships) or "all": every FMA-medium track, for testing builds
+FMA_LICENCES = os.environ.get("FMA_LICENCES", "commercial")
+FMA_OUT = os.environ.get("FMA_OUT", "fma_features.npz")
+SKIP_OPENMIC = os.environ.get("SKIP_OPENMIC") == "1"
 
 
 def sh(*cmd: str) -> None:
@@ -144,8 +148,10 @@ commercial = (~lic.str.contains("noncommercial|non-commercial|non commercial|com
     lic.str.contains("creative commons|public domain|cc0|cc-by|attribution|free art"))
 report["fma_medium_tracks"] = int(len(t))
 report["fma_licence_counts"] = t.licence.value_counts().head(25).to_dict()
-t = t[commercial]
-report["fma_commercial_tracks"] = int(len(t))
+if FMA_LICENCES == "commercial":
+    t = t[commercial]
+report["fma_licences"] = FMA_LICENCES
+report["fma_selected_tracks"] = int(len(t))
 audio_dir = find_dir("/kaggle/input", "fma_medium")
 while audio_dir and (audio_dir / "fma_medium").exists():
     audio_dir = audio_dir / "fma_medium"
@@ -156,44 +162,47 @@ exists = np.array([p.exists() for p in paths])
 t, paths = t[exists], [p for p, e in zip(paths, exists) if e]
 if LIMIT:
     t, paths = t.iloc[:LIMIT], paths[:LIMIT]
-print("FMA commercial clips:", len(paths), t.genre.value_counts().to_dict(), flush=True)
+print(f"FMA clips ({FMA_LICENCES} licences):", len(paths), t.genre.value_counts().to_dict(),
+      flush=True)
 start = time.time()
 emb, probs, ok = featurise(paths, "fma")
 report["fma_seconds"] = round(time.time() - start)
 report["fma_failures"] = int((~ok).sum())
-np.savez_compressed(WORK / "fma_features.npz", emb=emb[ok], probs=probs[ok],
+np.savez_compressed(WORK / FMA_OUT, emb=emb[ok], probs=probs[ok],
                     track_id=t.index.values[ok], genre=t.genre.values[ok].astype(str),
                     split=t.split.values[ok].astype(str), licence=t.licence.values[ok].astype(str))
 
 
 # ── OpenMIC-2018 ───────────────────────────────────────────────────────────────────────────
-om = TEMP / "openmic-2018"
-if not om.exists():
-    tgz = find("/kaggle/input", "openmic-2018*.tgz")
-    if tgz is not None:
-        with tarfile.open(tgz) as tar:
-            tar.extractall(TEMP)
-    else:  # already unpacked by Kaggle
-        found = find("/kaggle/input", "openmic-2018.npz")
-        om = found.parent if found else om
-data = np.load(om / "openmic-2018.npz", allow_pickle=True)
-keys = data["sample_key"]
-classes = json.load(open(om / "class-map.json"))
-classes = [c for c, _ in sorted(classes.items(), key=lambda kv: kv[1])]
-train_keys = set(pd.read_csv(om / "partitions" / "split01_train.csv", header=None)[0])
-split = np.array(["train" if k in train_keys else "test" for k in keys])
-paths = [om / "audio" / k[:3] / f"{k}.ogg" for k in keys]
-sel = np.arange(len(keys))[: LIMIT or None]
-print("OpenMIC clips:", len(sel), flush=True)
-start = time.time()
-emb, probs, ok = featurise([paths[i] for i in sel], "openmic")
-report["openmic_seconds"] = round(time.time() - start)
-report["openmic_failures"] = int((~ok).sum())
-report["openmic_clips"] = int(ok.sum())
-np.savez_compressed(WORK / "openmic_features.npz", emb=emb[ok], probs=probs[ok],
-                    sample_key=keys[sel][ok], y_true=data["Y_true"][sel][ok].astype(np.float16),
-                    y_mask=data["Y_mask"][sel][ok], split=split[sel][ok],
-                    classes=np.array(classes))
+if not SKIP_OPENMIC:
+    om = TEMP / "openmic-2018"
+    if not om.exists():
+        tgz = find("/kaggle/input", "openmic-2018*.tgz")
+        if tgz is not None:
+            with tarfile.open(tgz) as tar:
+                tar.extractall(TEMP)
+        else:  # already unpacked by Kaggle
+            found = find("/kaggle/input", "openmic-2018.npz")
+            om = found.parent if found else om
+    data = np.load(om / "openmic-2018.npz", allow_pickle=True)
+    keys = data["sample_key"]
+    classes = json.load(open(om / "class-map.json"))
+    classes = [c for c, _ in sorted(classes.items(), key=lambda kv: kv[1])]
+    train_keys = set(pd.read_csv(om / "partitions" / "split01_train.csv", header=None)[0])
+    split = np.array(["train" if k in train_keys else "test" for k in keys])
+    paths = [om / "audio" / k[:3] / f"{k}.ogg" for k in keys]
+    sel = np.arange(len(keys))[: LIMIT or None]
+    print("OpenMIC clips:", len(sel), flush=True)
+    start = time.time()
+    emb, probs, ok = featurise([paths[i] for i in sel], "openmic")
+    report["openmic_seconds"] = round(time.time() - start)
+    report["openmic_failures"] = int((~ok).sum())
+    report["openmic_clips"] = int(ok.sum())
+    np.savez_compressed(WORK / "openmic_features.npz", emb=emb[ok], probs=probs[ok],
+                        sample_key=keys[sel][ok], y_true=data["Y_true"][sel][ok].astype(np.float16),
+                        y_mask=data["Y_mask"][sel][ok], split=split[sel][ok],
+                        classes=np.array(classes))
+
 
 json.dump(report, open(WORK / "extract_report.json", "w"), indent=2, default=str)
 print(json.dumps(report, indent=2, default=str))

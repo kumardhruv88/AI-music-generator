@@ -1,0 +1,15 @@
+{
+  "id": "dhruvkumar11/automix-genre-features",
+  "title": "AutoMix genre features",
+  "code_file": "genre_features.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": ["imsparsh/fma-free-music-archive-small-medium"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
