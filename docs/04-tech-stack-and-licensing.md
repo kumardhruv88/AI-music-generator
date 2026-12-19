@@ -36,7 +36,8 @@ Research date: 2026-12-19. **(V)** = checked on the official source page. **(U)*
 | Hum → MIDI | **basic-pitch** (Spotify) | Apache-2.0 (V) | Yes | torchcrepe (MIT) for pitch only |
 | Song recognition (own catalogue) | **Own implementation of the Dejavu algorithm** on Postgres (based on dejavu, MIT) | MIT | Yes | audfprint (MIT) |
 | Song recognition (global catalogue) | **AudD API** | Commercial | Paid: free trial of 300 requests over 14 days; $5/mo per 1,000 requests (V) | ACRCloud (paid; price not public) |
-| Lyrics LLM | **Groq** (`gpt-oss-20b` / `qwen3.x`) through an LLM adapter | Provider ToS; open-weight models | Yes | Gemini Flash free tier → **Ollama + Qwen3** (Apache-2.0) self-hosted |
+| Lyrics LLM | **Groq** `openai/gpt-oss-120b` (quality) / `gpt-oss-20b` (fast) through the LLM gateway | Apache-2.0 open weights; provider ToS | Yes | Gemini Flash free tier → OpenRouter `:free` → **Ollama + Qwen3** self-hosted |
+| Prompt-injection classifier | **Llama Prompt Guard 2 (86M)** on Groq | Llama 4 Community Licence (V) | Yes, under 700M MAU | Pattern rules only (layer 1 always runs) |
 
 ## 3. Explicitly rejected (do not ship)
 
