@@ -174,6 +174,10 @@ function GeneratingStatus({ statusMsg }) {
 
 // ─── Main page ──────────────────────────────────────────────────────────────
 
+// ACE-Step 1.5 defaults; sent to the API only when the user changes them.
+const DEFAULT_STEPS = 8;
+const DEFAULT_CFG = 7.0;
+
 export default function BeatGeneratorPage() {
   const mode = "ai";
   const [prompt, setPrompt] = useState("");
@@ -187,8 +191,8 @@ export default function BeatGeneratorPage() {
 
   // AI mode controls
   const [duration, setDuration] = useState(30);
-  const [steps, setSteps] = useState(100);
-  const [cfgScale, setCfgScale] = useState(7.0);
+  const [steps, setSteps] = useState(DEFAULT_STEPS);
+  const [cfgScale, setCfgScale] = useState(DEFAULT_CFG);
 
   const canGenerate = prompt.trim().length >= 3 && !loading;
 
@@ -206,23 +210,28 @@ export default function BeatGeneratorPage() {
 
     try {
       if (mode === "ai") {
-        setStatusMsg(`Generating ${duration}s beat with MiniMax-Music3 model…`);
-        
-        // Wait for generation to complete on the backend
-        const resultData = await api.generateBeatAI(prompt, lyrics, duration);
-        
-        // Construct standard URL to backend output file
-        const audioUrl = `${API_BASE}/output/${resultData.output_file_id}`;
-        setOutputUrl(audioUrl);
+        setStatusMsg(`Queuing a ${duration}s track on the GPU…`);
+        const params = { prompt: prompt.trim(), lyrics: lyrics.trim(), duration };
+        // Only override the model's tuned defaults when the user moved a slider.
+        if (steps !== DEFAULT_STEPS) params.inference_steps = steps;
+        if (cfgScale !== DEFAULT_CFG) params.guidance_scale = cfgScale;
 
+        const resultData = await api.generateMusic(params, (job) => {
+          const pct = Math.round((job.progress || 0) * 100);
+          setStatusMsg(`${job.stage || job.status}… ${pct}%`);
+        });
+
+        setOutputUrl(`${API_BASE}/v1/files/${resultData.output_file_id}/download`);
         setResult({
           mode: "ai",
-          duration: resultData.duration || duration,
-          model: "MiniMax-Music3",
+          duration: Math.round(resultData.duration || duration),
+          model: resultData.model,
+          bpm: resultData.bpm,
+          key: resultData.key,
           sample_rate: resultData.sample_rate || 44100,
-          steps: steps,
+          steps,
           cfg_scale: cfgScale,
-          seed: -1,
+          seed: resultData.seed ?? -1,
         });
       }
     } catch (err) {
@@ -394,13 +403,13 @@ export default function BeatGeneratorPage() {
 
                 <SliderControl
                   label="Duration" value={duration} onChange={setDuration}
-                  min={10} max={47} step={1} unit="s"
+                  min={10} max={120} step={1} unit="s"
                   icon={Clock} color="var(--accent-secondary)"
                 />
 
                 <SliderControl
                   label="Steps" value={steps} onChange={setSteps}
-                  min={50} max={250} step={10} unit=""
+                  min={4} max={64} step={2} unit=""
                   icon={Gauge} color="var(--text-secondary)"
                 />
 
@@ -450,7 +459,7 @@ export default function BeatGeneratorPage() {
                     { label: "Duration",   value: `${result.duration}s`,  icon: Clock    },
                     { label: "Steps",      value: `${result.steps}`,      icon: Gauge    },
                     { label: "CFG Scale",  value: `${result.cfg_scale}`,  icon: Settings },
-                    { label: "Model",      value: "AI Audio",             icon: Brain    },
+                    { label: "Model",      value: result.model || "AI Audio", icon: Brain },
                   ].map(({ label, value, icon: Icon }) => (
                     <div key={label} style={{
                       background: "rgba(255,255,255,0.02)",
