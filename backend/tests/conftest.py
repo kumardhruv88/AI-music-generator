@@ -55,7 +55,7 @@ def make_client(tmp_path, llm):
     clients = []
 
     def factory(*, llm_providers=None, music_providers=None, transcriber=None, recognizers=None,
-                tagger=None, **overrides):
+                tagger=None, restyler=None, splitter=None, **overrides):
         settings = make_settings(tmp_path, **overrides)
         services = build_services(
             settings,
@@ -64,6 +64,8 @@ def make_client(tmp_path, llm):
             transcriber=transcriber,
             recognizers=recognizers,
             **({"tagger": tagger} if tagger is not None else {}),
+            **({"restyler": restyler} if restyler is not None else {}),
+            **({"splitter": splitter} if splitter is not None else {}),
         )
         client = TestClient(create_app(services=services))
         client.__enter__()
