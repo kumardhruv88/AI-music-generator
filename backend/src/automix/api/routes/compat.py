@@ -6,7 +6,7 @@ old response shape. New clients should use POST /v1/jobs and poll instead.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from automix.api.deps import enforce_limit, get_services
@@ -36,15 +36,29 @@ def generate_ai(body: LegacyGenerateAI, request: Request,
     enforce_limit(request, "generate")
     params = body.model_dump(exclude_none=True)
     job = services.jobs.submit("generate", params)
-    job = services.jobs.wait(job.id, timeout_s=services.settings.compat_wait_seconds)
+    return _wait(services, job.id)
+
+
+def _wait(services: Services, job_id: str) -> dict:
+    """Block until the job finishes and return its result in the legacy flat shape."""
+    job = services.jobs.wait(job_id, timeout_s=services.settings.compat_wait_seconds)
     if job.status == JobStatus.SUCCEEDED:
         return {**job.result, "job_id": job.id}
     if job.status == JobStatus.FAILED:
         error = job.error or {}
         code = error.get("code", "PROVIDER_ERROR")
-        raise AppError(error.get("detail", "Generation failed."), code=code,
+        raise AppError(error.get("detail", "The job failed."), code=code,
                        status_code=STATUS_BY_CODE.get(code, 502))
     raise AppError(
-        f"Still generating. Poll GET /v1/jobs/{job.id} for the result.",
+        f"Still working. Poll GET /v1/jobs/{job.id} for the result.",
         code="TIMEOUT", status_code=504,
     )
+
+
+@router.post("/mix")
+def mix(body: dict, request: Request, x_client_id: str | None = Header(default=None,
+        max_length=64), services: Services = Depends(get_services)) -> dict:
+    """DJ mix of two library tracks (MixPage); runs the "mix" job and waits."""
+    enforce_limit(request, "generate")
+    job = services.jobs.submit("mix", body, client_id=x_client_id)
+    return _wait(services, job.id)

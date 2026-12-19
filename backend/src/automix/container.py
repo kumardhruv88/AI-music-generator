@@ -20,6 +20,7 @@ from automix.analysis.service import AnalysisService
 from automix.db import Database
 from automix.jobs import JobService
 from automix.lyrics.service import LyricsService
+from automix.mixing.engine import MixParams, MixService
 from automix.music.factory import build_music_providers
 from automix.music.providers import MusicProvider
 from automix.music.router import MusicRouter
@@ -59,6 +60,7 @@ class Services:
     agent: VoiceAgent | None = None
     studio: StudioService | None = None
     analysis: AnalysisService | None = None
+    mixer: MixService | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -139,17 +141,23 @@ def build_services(
                            output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
                            audio_format=settings.music_audio_format, music=music)
 
+    analysis = AnalysisService(db, files)
+    mixer = MixService(files, analysis,
+                       output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
+                       audio_format=settings.music_audio_format)
+
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
     jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
+    jobs.register("mix", MixParams, lambda p, ctx: mixer.mix(p, ctx),
+                  precheck=lambda p, client_id: mixer.check(p, client_id))
     jobs.register("cover", CoverParams, lambda p, ctx: studio.cover(p, ctx),
                   precheck=lambda p, client_id: studio.check_cover(p, client_id))
     jobs.register("voice_song", VoiceSongParams, lambda p, ctx: studio.voice_song(p, ctx),
                   precheck=lambda p, client_id: studio.check_voice_song(p, client_id))
 
     return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
-                    voices, songs, separation, converter, agent, studio,
-                    AnalysisService(db, files))
+                    voices, songs, separation, converter, agent, studio, analysis, mixer)
 
 
 def build_separator(settings: Settings,
