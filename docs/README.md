@@ -28,7 +28,7 @@ AutoMixAI is an AI music platform: audio analysis, an automatic DJ mixer, AI mus
 | 04 | [Tech stack, licences and costs](04-tech-stack-and-licensing.md) | Founders, engineers |
 | 05 | [API contract](05-api-contract.md) | Frontend + backend |
 | 06 | [Infrastructure and hosting](06-infrastructure-and-hosting.md) | DevOps |
-| 07 | [Roadmap (step-by-step build plan)](07-roadmap.md) | Everyone |
+| 07 | [Master build plan (all features, step by step)](07-roadmap.md) | Everyone |
 | 08 | [Repo cleanup log](08-repo-cleanup-log.md) | Engineers |
 | 09 | [Engineering standards](09-engineering-standards.md) | Engineers |
 | 10 | [Risk register](10-risk-register.md) | Founders |
@@ -37,6 +37,7 @@ AutoMixAI is an AI music platform: audio analysis, an automatic DJ mixer, AI mus
 | 13 | [ML and audio logic](13-ml-and-audio-logic.md) | ML / audio |
 | 14 | [New features and improvements](14-new-features-and-improvements.md) | Product |
 | 15 | [AI engineering: gateway, guardrails, latency, cost](15-ai-engineering.md) | AI / backend |
+| 16 | [Voice Studio research and build plan (F10–F12)](16-voice-studio-build-plan.md) | Everyone |
 
 ## Feature plans
 | ID | Feature | Page | Phase |
@@ -50,6 +51,9 @@ AutoMixAI is an AI music platform: audio analysis, an automatic DJ mixer, AI mus
 | [F07](features/F07-style-transfer.md) | Style transfer | Style Transfer | 3 |
 | [F08](features/F08-ai-lyrics.md) | AI lyrics | AI Lyrics | 3 |
 | [F09](features/F09-remix-engine.md) | Remix engine | Remix Engine | 3 |
+| [F10](features/F10-ai-cover-studio.md) | AI Cover Studio (any song in your voice) | Cover Studio (new) | C |
+| [F11](features/F11-sing-my-song.md) | Sing My Song (AI song in your voice) | Sing My Song (new) | C |
+| [F12](features/F12-self-improving-voice-agent.md) | Self-improving voice agent | My Voice (new) | C |
 
 ## Architecture decisions
 [ADR-001](adr/ADR-001-rebuild-backend-from-scratch.md) Rebuild from scratch ·
