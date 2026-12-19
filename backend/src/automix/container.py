@@ -1,0 +1,95 @@
+"""Composition root: builds every service once at startup from settings.
+
+Routes never construct services themselves; they read them from app.state.services. Tests
+build a container with fake providers and hand it to create_app().
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+
+from automix.ai.gateway import LLMGateway
+from automix.ai.metrics import AIMetrics
+from automix.ai.providers import ChatProvider, build_providers
+from automix.db import Database
+from automix.jobs import JobService
+from automix.lyrics.service import LyricsService
+from automix.music.factory import build_music_providers
+from automix.music.providers import MusicProvider
+from automix.music.router import MusicRouter
+from automix.music.schemas import GenerateParams, SongParams
+from automix.music.service import MusicService
+from automix.settings import Settings
+from automix.storage import FileService, LocalBlobStore
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Services:
+    settings: Settings
+    db: Database
+    files: FileService
+    jobs: JobService
+    metrics: AIMetrics
+    gateway: LLMGateway
+    lyrics: LyricsService
+    router: MusicRouter
+    music: MusicService
+
+    def start(self) -> None:
+        self.db.create_all()
+        recovered = self.jobs.recover_interrupted()
+        if recovered:
+            log.warning("marked %d interrupted job(s) as failed", recovered)
+        log.info(
+            "services ready",
+            extra={"provider": ",".join(
+                [p.name for p in self.gateway.providers] + [p.name for p in self.router.providers]
+            )},
+        )
+
+    def close(self) -> None:
+        self.jobs.shutdown()
+        self.db.engine.dispose()
+
+
+def build_services(
+    settings: Settings,
+    *,
+    llm_providers: list[ChatProvider] | None = None,
+    music_providers: list[MusicProvider] | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> Services:
+    db = Database(settings.database_url)
+    files = FileService(db, LocalBlobStore(Path(settings.storage_dir)))
+    metrics = AIMetrics()
+
+    if llm_providers is None:
+        llm_providers = build_providers(settings, transport)
+    if music_providers is None:
+        music_providers = build_music_providers(settings, transport)
+    if not llm_providers:
+        log.warning("no LLM provider configured: set GROQ_API_KEY or GEMINI_API_KEY")
+    if not music_providers:
+        log.warning("no music provider configured: set FAL_KEY or REPLICATE_API_TOKEN")
+
+    gateway = LLMGateway(llm_providers, metrics=metrics)
+    lyrics = LyricsService(gateway)
+    router = MusicRouter(music_providers, metrics=metrics)
+    base = settings.public_base_url.rstrip("/")
+    music = MusicService(
+        router, files, gateway if gateway.configured else None, lyrics,
+        output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
+        audio_format=settings.music_audio_format,
+    )
+
+    jobs = JobService(db, workers=settings.job_workers)
+    jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
+    jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
+
+    return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music)
