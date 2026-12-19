@@ -62,20 +62,31 @@ class HFSpaceAceStepProvider:
                 int(req.inference_steps or 8), float(req.guidance_scale or 7.0), int(seed), "",
                 0.8]
         progress(0.1, "queued on free GPU")
+        try:
+            audio, ext = self._call(data, headers)
+        except RetryableProviderError:
+            if not headers:
+                raise
+            # The account's daily ZeroGPU minutes are used up (the Space hides that error):
+            # the anonymous allowance is separate, so try once more without the token.
+            progress(0.15, "retrying on the shared free GPU")
+            audio, ext = self._call(data, {})
+        progress(0.9, "generated")
+        return MusicResult(audio=audio, ext=ext, provider=self.name, model=self.model,
+                           seed=req.seed, bpm=req.bpm, key_scale=req.key_scale,
+                           duration=req.duration, extra={"space": self.space})
+
+    def _call(self, data: list, headers: dict[str, str]) -> tuple[bytes, str]:
         with httpx.Client(timeout=httpx.Timeout(60, read=self.timeout_s), headers=headers,
                           transport=self.transport) as client:
             try:
                 out = gradio_call(client, self.name, space_host(self.space), "generate", data,
                                   deadline=time.monotonic() + self.timeout_s)
-                audio, ext = decode_data_url(out[0])
+                return decode_data_url(out[0])
             except httpx.HTTPError as exc:
                 raise RetryableProviderError(f"{self.name}: network error ({exc!s}).") from exc
             except (IndexError, KeyError, ValueError, TypeError) as exc:
                 raise ProviderError(f"{self.name}: unexpected response ({exc!s}).") from exc
-        progress(0.9, "generated")
-        return MusicResult(audio=audio, ext=ext, provider=self.name, model=self.model,
-                           seed=req.seed, bpm=req.bpm, key_scale=req.key_scale,
-                           duration=req.duration, extra={"space": self.space})
 
 
 @dataclass

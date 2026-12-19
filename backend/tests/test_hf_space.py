@@ -78,3 +78,22 @@ def test_garbage_output_is_provider_error():
     with pytest.raises(ProviderError):
         HFSpaceAceStepProvider("t", transport=space(payload='["not a data url"]')).generate(
             req(), lambda f, s: None)
+
+
+def test_used_up_token_quota_retries_anonymously():
+    """With the account's daily GPU minutes gone the Space hides the error; the anonymous
+    allowance is separate, so the second call goes without the token."""
+    calls = []
+
+    def handler(request: httpx.Request):
+        if request.method == "POST":
+            calls.append("authorization" in request.headers)
+            return httpx.Response(200, json={"event_id": f"e{len(calls)}"})
+        authed = calls[-1]
+        event, body = ("error", "null") if authed else ("complete", json.dumps([WAV_URL]))
+        return httpx.Response(200, text=f"event: {event}\ndata: {body}\n\n",
+                              headers={"content-type": "text/event-stream"})
+
+    p = HFSpaceAceStepProvider("t", transport=httpx.MockTransport(handler))
+    out = p.generate(req(), lambda f, s: None)
+    assert calls == [True, False] and out.audio == b"RIFFfake"
