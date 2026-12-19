@@ -75,3 +75,22 @@ def make_client(tmp_path, llm):
 @pytest.fixture
 def client(make_client):
     return make_client()
+
+
+class ScriptedASR:
+    """Fake speech-to-text: returns whatever the test sets as .text."""
+
+    name = "scripted"
+
+    def __init__(self):
+        self.text = ""
+        self.calls = 0
+
+    def transcribe(self, audio, filename):
+        self.calls += 1
+        return self.text
+
+
+@pytest.fixture
+def asr():
+    return ScriptedASR()

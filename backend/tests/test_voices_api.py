@@ -19,23 +19,6 @@ def take(seconds=12.0, f0=220.0, noise=0.0, fmt="wav"):
     return encode(Audio(np.concatenate([pad, x, pad]).astype(np.float32)[:, None], SR), fmt)
 
 
-class ScriptedASR:
-    name = "scripted"
-
-    def __init__(self):
-        self.text = ""
-        self.calls = 0
-
-    def transcribe(self, audio, filename):
-        self.calls += 1
-        return self.text
-
-
-@pytest.fixture
-def asr():
-    return ScriptedASR()
-
-
 @pytest.fixture
 def vclient(make_client, asr):
     return make_client(transcriber=asr, voice_ready_reference_s=8.0)
