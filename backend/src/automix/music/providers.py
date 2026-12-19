@@ -1,5 +1,6 @@
 """Music generation providers. All run on remote GPUs except the local mock synth.
 
+- HFSpaceAceStepProvider  ACE-Step 1.5 XL-turbo on a free Hugging Face ZeroGPU Space
 - FalAceStepProvider      fal.ai queue API, model fal-ai/ace-step-1.5 (pay per second)
 - ReplicateAceStepProvider Replicate predictions API (same model, failover)
 - AceStepServerProvider   self-hosted ACE-Step 1.5 API server (e.g. on Modal's free credit)
@@ -22,9 +23,9 @@ import soundfile as sf
 from automix.ai.providers import RetryableProviderError
 from automix.errors import ProviderError
 from automix.music.schemas import MusicRequest, MusicResult
+from automix.remote import decode_data_url, gradio_call, space_host, wait_or_timeout
 from automix.remote import download_audio as _download
 from automix.remote import raise_for_status as _raise_for_status
-from automix.remote import wait_or_timeout
 
 ProgressFn = Callable[[float, str], None]
 
@@ -34,6 +35,47 @@ class MusicProvider(Protocol):
     model: str
 
     def generate(self, req: MusicRequest, progress: ProgressFn) -> MusicResult: ...
+
+
+@dataclass
+class HFSpaceAceStepProvider:
+    """Free tier: a public ZeroGPU Space running ACE-Step 1.5 XL-turbo (8 steps).
+
+    The HF token makes calls count against the account's daily ZeroGPU minutes (~5 min/day on
+    a free account) instead of the much smaller anonymous allowance. When the quota is used up
+    the call raises SpaceQuotaExceeded (retryable), so the router fails over or reports it."""
+
+    token: str | None
+    space: str = "victor/ace-step-jam"
+    timeout_s: float = 300.0
+    transport: httpx.BaseTransport | None = None
+    name: str = "hfspace"
+    model: str = "acestep-v15-xl-turbo"
+
+    def generate(self, req: MusicRequest, progress: ProgressFn) -> MusicResult:
+        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        seed = req.seed if req.seed is not None else -1
+        caption = req.caption
+        if req.bpm and "bpm" not in caption.lower():
+            caption = f"{caption}, {req.bpm} BPM"
+        data = [caption, req.lyrics or "[Instrumental]", float(req.duration),
+                int(req.inference_steps or 8), float(req.guidance_scale or 7.0), int(seed), "",
+                0.8]
+        progress(0.1, "queued on free GPU")
+        with httpx.Client(timeout=httpx.Timeout(60, read=self.timeout_s), headers=headers,
+                          transport=self.transport) as client:
+            try:
+                out = gradio_call(client, self.name, space_host(self.space), "generate", data,
+                                  deadline=time.monotonic() + self.timeout_s)
+                audio, ext = decode_data_url(out[0])
+            except httpx.HTTPError as exc:
+                raise RetryableProviderError(f"{self.name}: network error ({exc!s}).") from exc
+            except (IndexError, KeyError, ValueError, TypeError) as exc:
+                raise ProviderError(f"{self.name}: unexpected response ({exc!s}).") from exc
+        progress(0.9, "generated")
+        return MusicResult(audio=audio, ext=ext, provider=self.name, model=self.model,
+                           seed=req.seed, bpm=req.bpm, key_scale=req.key_scale,
+                           duration=req.duration, extra={"space": self.space})
 
 
 @dataclass
