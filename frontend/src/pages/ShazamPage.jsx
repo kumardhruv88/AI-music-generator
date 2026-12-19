@@ -88,7 +88,8 @@ export default function ShazamPage() {
       });
 
       if (!res.ok) {
-        throw new Error("Failed to connect to recognition service. The server may be starting up - please try again in a moment.");
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Failed to connect to recognition service. The server may be starting up - please try again in a moment.");
       }
 
       const data = await res.json();
@@ -98,13 +99,13 @@ export default function ShazamPage() {
           status: "found",
           title: data.title,
           artist: data.artist || "Unknown Artist",
-          album: null,
-          release_date: null,
-          cover: null,
-          spotify: null,
-          apple_music: null,
+          album: data.album || null,
+          release_date: data.release_date || null,
+          cover: data.cover || null,
+          spotify: data.spotify || null,
+          apple_music: data.apple_music || null,
           score: data.confidence,
-          timecode: null,
+          timecode: data.timecode || null,
         });
         setStatus("✅ Song identified!");
       } else if (data.status === "not_found") {
