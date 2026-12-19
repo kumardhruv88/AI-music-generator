@@ -1,5 +1,7 @@
 """Source separation: split a song into vocals / drums / bass / other.
 
+- HFSpaceSeparator    vocals / instrumental on a free ZeroGPU Space (the instrumental is stored
+                      as the "other" stem; drums and bass stay empty)
 - FalDemucsSeparator  Demucs (htdemucs) on fal.ai's queue API, pay per second of audio
 - MockSeparator       deterministic FFT band split for local development and tests
 - SeparationService   cuts the section, calls a separator, stores stems, caches by content
@@ -108,6 +110,28 @@ class FalDemucsSeparator:
 
 
 @dataclass
+class HFSpaceSeparator:
+    token: str | None
+    space: str = "r3gm/Audio_separator"
+    transport: httpx.BaseTransport | None = None
+    name: str = "hfspace"
+
+    @property
+    def model(self) -> str:
+        return f"space:{self.space}"
+
+    def separate(self, audio: bytes, ext: str, progress: ProgressFn = _noop) -> SeparationResult:
+        from automix.restyle.spaces import SpaceVocalSplitter  # avoid an import cycle
+
+        progress(0.1, "separating vocals on the free GPU")
+        splitter = SpaceVocalSplitter(self.token, self.space, transport=self.transport)
+        vocals, instrumental = splitter.split(audio, ext)
+        progress(0.9, "separated")
+        return SeparationResult(stems={"vocals": vocals, "other": instrumental},
+                                provider=self.name, model=self.model)
+
+
+@dataclass
 class MockSeparator:
     """Splits by frequency band so stems sum back to the input exactly. Not real separation,
     but deterministic and shaped like the real thing for tests and offline development."""
@@ -204,8 +228,12 @@ class SeparationService:
         return out
 
     def load(self, stems: Stems, names: tuple[str, ...]) -> Audio:
-        """Sum the named stems (e.g. ACCOMPANIMENT) into one track."""
-        tracks = [decode(self.files.read_bytes(self.files.get(stems.files[n]))) for n in names]
+        """Sum the named stems (e.g. ACCOMPANIMENT) into one track. Stems a separator doesn't
+        produce (a two-stem split has no drums/bass) are skipped."""
+        present = [n for n in names if n in stems.files]
+        if not present:
+            raise ProviderError(f"Missing stems: {', '.join(names)}.")
+        tracks = [decode(self.files.read_bytes(self.files.get(stems.files[n]))) for n in present]
         sr = tracks[0].sr
         frames = max(t.frames for t in tracks)
         channels = max(t.channels for t in tracks)

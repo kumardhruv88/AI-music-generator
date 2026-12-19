@@ -168,8 +168,12 @@ def test_build_separator_from_settings():
         return build_separator(Settings(_env_file=None, **kw))
 
     assert make(fal_key=None) is None
-    assert isinstance(make(fal_key="k"), FalDemucsSeparator)
-    assert make(fal_key="k", demucs_model="htdemucs_ft").model == "htdemucs_ft"
+    assert make(hf_token="hf", env="test") is None  # never calls a Space from tests
+    hf = make(hf_token="hf", env="production")
+    assert hf.name == "hfspace" and hf.model == "space:r3gm/Audio_separator"
+    assert isinstance(make(separation_provider="fal", fal_key="k"), FalDemucsSeparator)
+    assert make(separation_provider="fal", fal_key="k",
+                demucs_model="htdemucs_ft").model == "htdemucs_ft"
     assert isinstance(make(separation_provider="mock", env="test"), MockSeparator)
     assert make(separation_provider="mock", env="production") is None
     assert make(separation_provider="none", fal_key="k") is None
