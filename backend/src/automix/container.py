@@ -32,7 +32,7 @@ from automix.voice.agent import VoiceAgent
 from automix.voice.consent import GroqWhisperTranscriber, Transcriber
 from automix.voice.conversion import MockConverter, ModalSeedVC, VoiceConverter
 from automix.voice.service import VoiceService, VoiceSettings
-from automix.voice.studio import CoverParams, StudioService
+from automix.voice.studio import CoverParams, StudioService, VoiceSongParams
 
 log = logging.getLogger(__name__)
 
@@ -135,13 +135,15 @@ def build_services(
                        max_attempts=settings.agent_max_attempts)
     studio = StudioService(db, files, voices, separation, agent,
                            output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
-                           audio_format=settings.music_audio_format)
+                           audio_format=settings.music_audio_format, music=music)
 
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
     jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
     jobs.register("cover", CoverParams, lambda p, ctx: studio.cover(p, ctx),
                   precheck=lambda p, client_id: studio.check_cover(p, client_id))
+    jobs.register("voice_song", VoiceSongParams, lambda p, ctx: studio.voice_song(p, ctx),
+                  precheck=lambda p, client_id: studio.check_voice_song(p, client_id))
 
     return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
                     voices, songs, separation, converter, agent, studio)
