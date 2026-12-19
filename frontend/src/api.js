@@ -123,6 +123,24 @@ export const api = {
   },
 
   /**
+   * Style transfer: re-render a section of a library track in another style.
+   * @param {{file_id, style, intensity?: number, start_s?: number, duration?: number, mode?: "ai"|"studio"}} params
+   * @returns {Promise<{output_url, original_url, title, style, intensity, bpm, key, duration, mode, provider, warnings}>}
+   */
+  styleTransfer(params, onProgress) {
+    return api.runJob("style_transfer", params, { onProgress });
+  },
+
+  /**
+   * Remix: keep the vocal, replace the music with a new genre instrumental.
+   * @param {{file_id, genre, tempo_match?: boolean, start_s?: number, duration?: number, mode?: "ai"|"studio"}} params
+   * @returns {Promise<{output_url, vocals_url, instrumental_url, title, bpm, original_bpm, tempo_matched, key, duration, mode, separation, warnings}>}
+   */
+  remix(params, onProgress) {
+    return api.runJob("remix", params, { onProgress });
+  },
+
+  /**
    * Upload an audio file.
    * @param {File} file
    * @returns {Promise<{file_id, filename, duration, message}>}
