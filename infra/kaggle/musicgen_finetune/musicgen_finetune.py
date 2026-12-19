@@ -18,6 +18,7 @@ SMOKE = True runs 40 clips for 1 epoch end to end (including the export) before 
 
 import csv
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,21 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from math import gcd
 from pathlib import Path
+
+# ── Python 3.12: Kaggle's image is 3.13, which the 2024 training stack has no wheels for. ──
+# Build a uv-managed 3.12 venv once, then re-run this script inside it.
+PY312 = Path("/kaggle/temp/py312")
+STACK = ["torch", "torchaudio", "numpy<2.3", "pandas", "scipy", "soundfile", "librosa",
+         "transformers==4.44.2", "peft==0.12.0", "accelerate==0.33.0", "datasets[audio]==2.20.0",
+         "sentencepiece", "evaluate", "multiprocess", "protobuf"]
+if sys.version_info >= (3, 13) and os.environ.get("AUTOMIX_PY312") != "1":
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "uv"], check=True)
+    subprocess.run(["uv", "venv", "-q", "--python", "3.12", str(PY312)], check=True)
+    subprocess.run(["uv", "pip", "install", "-q", "--python", str(PY312 / "bin" / "python"),
+                    *STACK], check=True)
+    os.environ["AUTOMIX_PY312"] = "1"
+    os.execv(str(PY312 / "bin" / "python"), [str(PY312 / "bin" / "python"), __file__])
+print("python", sys.version.split()[0], flush=True)
 
 import numpy as np
 import pandas as pd
@@ -63,7 +79,6 @@ if not REPO.exists():
 if not TRAINER.exists():
     sh("git", "clone", "--depth", "1", "https://github.com/ylacombe/musicgen-dreamboothing",
        str(TRAINER))
-sh(sys.executable, "-m", "pip", "install", "-q", "soundfile", "librosa")
 sys.path.insert(0, str(REPO / "backend" / "src"))
 
 import librosa  # noqa: E402
@@ -144,8 +159,15 @@ def caption(tid: int, top: str, bpm: float | None, key: str | None) -> str:
                 if titles.get(g) and titles[g] != top][:3]
     except (KeyError, ValueError, TypeError):
         subs = []
-    words = ", ".join(s.lower() for s in subs)
-    text = f"{words + ' ' if words else ''}{top.lower()} instrumental"
+    names = []
+    for name in [*(x.lower() for x in subs), top.lower(), "instrumental"]:
+        if name not in names and not any(name in n.split() for n in names):
+            names.append(name)
+    text = ", ".join(names[:-1]) + " " + names[-1]  # "x, y instrumental"
+    while bpm and bpm > 180:
+        bpm /= 2
+    while bpm and bpm < 70:
+        bpm *= 2
     if bpm:
         text += f" at {round(bpm)} BPM"
     if key:
@@ -187,10 +209,7 @@ report["data_minutes"] = round((time.time() - t_start) / 60, 1)
 print(json.dumps(report, indent=1, default=str), flush=True)
 
 # ── train (LoRA) ───────────────────────────────────────────────────────────────────────────
-sh(sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", str(TRAINER))
-sh(sys.executable, "-m", "pip", "install", "-q", "transformers==4.44.2", "peft==0.12.0",
-   "accelerate==0.33.0", "datasets[audio]==2.20.0", "sentencepiece", "evaluate",
-   "multiprocess")
+sh("uv", "pip", "install", "-q", "--python", sys.executable, "--no-deps", "-e", str(TRAINER))
 lora_dir = TEMP / "lora"
 t0 = time.time()
 sh(sys.executable, str(TRAINER / "dreambooth_musicgen.py"),
@@ -250,7 +269,8 @@ try:  # ONNX for transformers.js, with the converter transformers.js itself uses
     if not tjs.exists():
         sh("git", "clone", "--depth", "1", "--branch", "v3.0.0",
            "https://github.com/huggingface/transformers.js", str(tjs))
-    sh(sys.executable, "-m", "pip", "install", "-q", "-r", str(tjs / "scripts" / "requirements.txt"))
+    sh("uv", "pip", "install", "-q", "--python", sys.executable, "-r",
+       str(tjs / "scripts" / "requirements.txt"))
     sh(sys.executable, "-m", "scripts.convert", "--quantize", "--model_id", str(merged),
        "--output_parent_dir", str(TEMP / "onnx_out"), cwd=str(tjs))
     built = next(p for p in (TEMP / "onnx_out").rglob("onnx") if p.is_dir()).parent

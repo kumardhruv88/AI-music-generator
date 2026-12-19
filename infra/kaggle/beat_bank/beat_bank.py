@@ -96,11 +96,18 @@ def plan() -> list[dict]:
     return items[:3] if SMOKE else items
 
 
-# ── install ────────────────────────────────────────────────────────────────────────────────
+# ── install: ACE-Step pins Python <3.13 and Kaggle's image is 3.13, so build the project's own
+# environment with uv (it fetches Python 3.12 and the pinned torch), then re-run inside it. ──
 start = time.time()
-if not SRC.exists():
-    sh("git", "clone", "--depth", "1", "https://github.com/ace-step/ACE-Step-1.5", str(SRC))
-sh(sys.executable, "-m", "pip", "install", "-q", "-e", str(SRC))
+VENV_PY = SRC / ".venv" / "bin" / "python"
+if os.environ.get("AUTOMIX_ACESTEP_VENV") != "1":
+    if not SRC.exists():
+        sh("git", "clone", "--depth", "1", "https://github.com/ace-step/ACE-Step-1.5", str(SRC))
+    sh(sys.executable, "-m", "pip", "install", "-q", "uv")
+    subprocess.run(["uv", "sync", "-q"], check=True, cwd=SRC)
+    os.environ["AUTOMIX_ACESTEP_VENV"] = "1"
+    os.execv(str(VENV_PY), [str(VENV_PY), __file__])
+print("python", sys.version.split()[0], flush=True)
 sys.path.insert(0, str(SRC))
 os.chdir(SRC)
 sh(sys.executable, "-m", "acestep.model_downloader")
