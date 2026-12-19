@@ -169,7 +169,7 @@ def main() -> None:
     end = min(len(song), lead_in + len(voice))
     song[lead_in:end] += np.stack([voice[: end - lead_in]] * 2, 1) * 0.9
     add("05_song-with-vocal_100bpm_G-major", song, "wav",
-        "Style Transfer · Remix · Cover Studio (upload) · vocals detected",
+        "Style Transfer · Remix · Cover Studio (upload)",
         "100 BPM, G major (9B); a centred synthetic singer from 0:09.6 over a stereo acoustic "
         "backing. Remix keeps the voice and swaps the beat. The singer is synthetic, so the "
         "tagger may not call it vocals and voice conversion sounds rough: use a real song "

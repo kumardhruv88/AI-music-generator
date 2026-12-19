@@ -12,7 +12,22 @@ do not edit by hand. To rebuild, change the script or run the workflow.
 | `audioset_labels.csv` | AudioSet class names. |
 
 Input `mel` is `[1, 1, 128, frames]` from `automix.analysis.tagger.log_mel` (32 kHz mono);
-output `probs` is `[1, 527]`.
+outputs are `probs` `[1, 527]` and `embedding` `[1, 960]` (mn10) / `[1, 384]` (mn04), the
+pooled features our trained heads read.
+
+## Trained heads (ours)
+
+Trained on Kaggle by `infra/kaggle/` (kernel 1 extracts features, kernel 2 trains); run in
+numpy by `automix.analysis.heads`. Input is the embedding concatenated with
+`log(probs + 1e-4)`, standardised with the stored mean / std.
+
+| File | What it is |
+| --- | --- |
+| `genre_head.npz` | FMA top-level genre, softmax. Overrides AudioSet's genre unless AudioSet's pick is a finer subgenre of it (rock -> metal). |
+| `instrument_head.npz` | OpenMIC-2018's 20 instruments incl. voice, sigmoid with per-class thresholds. Sets instruments and `has_vocals`. |
+| `heads_metrics.json`, `heads_report.md` | Test-split scores next to the zero-shot AudioSet mapping they replace. |
+
+Heads only load for the tagger model they were trained on (`tagger` field, mn10_as).
 
 ## Licences
 
@@ -22,3 +37,9 @@ output `probs` is `[1, 527]`.
   YouTube. Before any commercial launch, confirm the weight licence with the author or replace
   these with heads trained on commercially licensed data (see the model roadmap).
 - AudioSet ontology / class names: CC BY-SA 4.0, Google.
+- Genre head training data: Free Music Archive (Defferrard et al., "FMA: A Dataset for Music
+  Analysis", ISMIR 2017), restricted to tracks under licences that allow commercial use
+  (CC BY, CC BY-SA, CC BY-ND, CC0, public domain). Non-commercial tracks and recordings marked
+  only "common law protection" were excluded. No audio is shipped, only learned weights.
+- Instrument head training data: OpenMIC-2018 (Humphrey, Durand, McFee, ISMIR 2018),
+  CC BY 4.0.
