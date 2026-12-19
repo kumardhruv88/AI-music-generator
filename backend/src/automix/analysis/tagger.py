@@ -231,6 +231,17 @@ class AudioTagger:
         probs = [self.predict(log_mel(w, self.basis)) for w in windows(wave)]
         return np.mean(probs, axis=0)
 
+    def features(self, wave: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
+        """(mean probabilities [527], mean embedding [D] or None for an older export) over the
+        same windows as probabilities(): the inputs our trained heads read."""
+        probs, embs = [], []
+        for w in windows(wave):
+            outs = self.session().run(None, {"mel": log_mel(w, self.basis)[None, None]})
+            probs.append(np.asarray(outs[0][0], dtype=np.float32))
+            if len(outs) > 1:
+                embs.append(np.asarray(outs[1][0], dtype=np.float32))
+        return np.mean(probs, axis=0), (np.mean(embs, axis=0) if embs else None)
+
     def tag(self, wave: np.ndarray) -> Tags:
         return self.interpret(self.probabilities(wave))
 

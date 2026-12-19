@@ -35,6 +35,20 @@ def test_onnx_matches_torch(ref, model):
     assert np.abs(probs - ref[f"probs_{model}"]).max() < 1e-3
 
 
+@pytest.mark.parametrize("model,dim", [("mn04_as", 384), ("mn10_as", 960)])
+def test_features_return_probs_and_embedding(ref, model, dim):
+    """The embedding our trained heads read matches torch, averaged like probabilities()."""
+    pytest.importorskip("onnxruntime")
+    tagger = AudioTagger(model)
+    if not (tagger.available and f"embedding_{model}" in ref):
+        pytest.skip("embedding export not built")
+    probs, emb = tagger.features(ref["wave"])
+    assert emb.shape == (dim,) and probs.shape == (527,)
+    want = ref[f"embedding_{model}"]
+    assert np.abs(emb - want).max() / np.abs(want).max() < 1e-3
+    assert np.abs(probs - tagger.probabilities(ref["wave"])).max() < 1e-6
+
+
 def test_mel_handles_tiny_clips():
     basis = np.ones((128, 513), np.float32) / 513
     assert log_mel(np.zeros(100, np.float32), basis).shape[0] == 128
