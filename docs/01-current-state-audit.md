@@ -51,7 +51,7 @@
 | `.github/workflows/daily_scrape.yml` | **Delete** | Downloads copyrighted music from YouTube; uses someone else's secrets. |
 | `README.md` | **Rewrite** | Current claims are inaccurate. |
 
-The full step-by-step cleanup is in [08-repo-cleanup-plan.md](08-repo-cleanup-plan.md).
+The full step-by-step cleanup is in [08-repo-cleanup-log.md](08-repo-cleanup-plan.md).
 
 ## 5. Constraint: "don't touch the frontend"
 
