@@ -216,13 +216,23 @@ export const api = {
   },
 
   /** Song search (Deezer / iTunes). @returns {Promise<Array<{id, title, artist, album, cover_url, duration_s, preview_url}>>} */
-  async searchSongs(q, limit = 8) {
-    const res = await apiFetch(`/v1/songs/search?q=${encodeURIComponent(q)}&limit=${limit}`);
+  async searchSongs(q, limit = 8, signal) {
+    const res = await apiFetch(`/v1/songs/search?q=${encodeURIComponent(q)}&limit=${limit}`, { signal });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || "Search failed");
     }
     return res.json();
+  },
+
+  /**
+   * Add a search result's ~30 s preview to the library (quick test before the full song).
+   * @returns {Promise<{file_id, filename, duration, deduplicated, message}>}
+   */
+  importPreview(song) {
+    return postJSON("/v1/songs/preview",
+      { preview_url: song.preview_url, title: song.title || "", artist: song.artist || "" },
+      "Could not import the preview");
   },
 
   /** AI cover: a section of an uploaded song, sung in the user's voice. */
