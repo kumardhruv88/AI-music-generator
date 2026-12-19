@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import time
 from collections.abc import Callable
 from urllib.parse import urlparse
@@ -59,3 +60,61 @@ def data_uri(data: bytes, ext: str) -> str:
     """Inline file input (fal accepts base64 data URIs), used when the API has no public URL."""
     mime = MIME_BY_EXT.get(ext, "application/octet-stream")
     return f"data:{mime};base64,{base64.b64encode(data).decode()}"
+
+
+# ── Hugging Face Spaces (Gradio) ─────────────────────────────────────────────
+QUOTA_MARKERS = ("quota", "zerogpu", "gpu task aborted", "no gpu was available")
+
+
+class SpaceQuotaExceeded(RetryableProviderError):
+    """The free ZeroGPU allowance is used up (resets daily): try another provider or wait."""
+
+
+def space_host(space_id: str) -> str:
+    """'victor/ace-step-jam' -> 'https://victor-ace-step-jam.hf.space'."""
+    if space_id.startswith("http"):
+        return space_id.rstrip("/")
+    slug = space_id.lower().replace("/", "-").replace(".", "-").replace("_", "-")
+    return f"https://{slug}.hf.space"
+
+
+def gradio_call(client: httpx.Client, provider: str, host: str, api_name: str, data: list,
+                *, deadline: float) -> list:
+    """Run a named Gradio endpoint through its REST API (POST then read the SSE stream).
+
+    Gradio streams `event: <name>` / `data: <json>` pairs; `complete` carries the outputs,
+    `error` carries a message (or null when the Space hides errors)."""
+    api = api_name.strip("/")
+    submit = client.post(f"{host}/gradio_api/call/{api}", json={"data": data})
+    raise_for_status(provider, submit)
+    event_id = submit.json()["event_id"]
+    event: str | None = None
+    with client.stream("GET", f"{host}/gradio_api/call/{api}/{event_id}") as stream:
+        raise_for_status(provider, stream)
+        for line in stream.iter_lines():
+            if time.monotonic() > deadline:
+                raise RetryableProviderError(f"{provider}: timed out.")
+            if line.startswith("event:"):
+                event = line[6:].strip()
+            elif line.startswith("data:") and event in ("complete", "error"):
+                payload = line[5:].strip()
+                if event == "complete":
+                    out = json.loads(payload)
+                    if not isinstance(out, list):
+                        raise ProviderError(f"{provider}: unexpected output.")
+                    return out
+                message = "" if payload in ("", "null") else payload.strip('"')[:300]
+                if any(m in message.lower() for m in QUOTA_MARKERS):
+                    raise SpaceQuotaExceeded(f"{provider}: free GPU quota reached ({message}).")
+                # Spaces that hide errors return null; a busy/restarting Space is transient.
+                raise RetryableProviderError(f"{provider}: Space error ({message or 'hidden'}).")
+    raise RetryableProviderError(f"{provider}: stream ended without a result.")
+
+
+def decode_data_url(value: str) -> tuple[bytes, str]:
+    """'data:audio/wav;base64,....' -> (bytes, 'wav')."""
+    header, _, body = value.partition(",")
+    if not header.startswith("data:") or ";base64" not in header:
+        raise ProviderError("expected a base64 data URL")
+    mime = header[5:].split(";")[0].lower()
+    return base64.b64decode(body, validate=True), EXT_BY_MIME.get(mime, "wav")
