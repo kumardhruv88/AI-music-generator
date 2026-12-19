@@ -1,0 +1,39 @@
+# Render Blueprint for the AutoMixAI API (free web service).
+# Deploy: Render dashboard -> New -> Blueprint -> pick this repo. Secrets marked sync:false
+# are entered once in the dashboard and never committed.
+#
+# Free-tier notes
+# - The service sleeps after 15 min idle; the first request then takes ~30-60 s.
+# - The disk is ephemeral: generated audio and the SQLite DB reset on each deploy/restart.
+#   Set AUTOMIX_DATABASE_URL to a Neon Postgres URL to keep jobs; audio moves to R2 next.
+services:
+  - type: web
+    name: automix-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install ".[postgres]"
+    startCommand: uvicorn automix.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.4"
+      - key: AUTOMIX_ENV
+        value: production
+      - key: AUTOMIX_TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: AUTOMIX_PUBLIC_BASE_URL
+        sync: false   # e.g. https://automix-api.onrender.com
+      - key: AUTOMIX_DATABASE_URL
+        sync: false   # Neon: postgresql+psycopg://...  (optional; SQLite if unset)
+      - key: AUTOMIX_METRICS_TOKEN
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FAL_KEY
+        sync: false
+      - key: REPLICATE_API_TOKEN
+        sync: false
