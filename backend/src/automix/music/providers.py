@@ -14,7 +14,6 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
-from urllib.parse import urlparse
 
 import httpx
 import numpy as np
@@ -23,12 +22,11 @@ import soundfile as sf
 from automix.ai.providers import RetryableProviderError
 from automix.errors import ProviderError
 from automix.music.schemas import MusicRequest, MusicResult
+from automix.remote import download_audio as _download
+from automix.remote import raise_for_status as _raise_for_status
+from automix.remote import wait_or_timeout
 
 ProgressFn = Callable[[float, str], None]
-MAX_AUDIO_BYTES = 150 * 1024 * 1024
-_EXT_BY_MIME = {"audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav",
-                "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/flac": "flac",
-                "audio/x-flac": "flac", "audio/ogg": "ogg"}
 
 
 class MusicProvider(Protocol):
@@ -36,37 +34,6 @@ class MusicProvider(Protocol):
     model: str
 
     def generate(self, req: MusicRequest, progress: ProgressFn) -> MusicResult: ...
-
-
-def _raise_for_status(provider: str, response: httpx.Response) -> None:
-    if response.status_code == 429 or response.status_code >= 500:
-        raise RetryableProviderError(f"{provider}: HTTP {response.status_code}")
-    if response.status_code >= 400:
-        detail = " ".join(response.text.split())[:200]
-        raise ProviderError(f"{provider}: HTTP {response.status_code} {detail}")
-
-
-def _download(client: httpx.Client, provider: str, url: str,
-              headers: dict[str, str] | None = None) -> tuple[bytes, str]:
-    with client.stream("GET", url, headers=headers or {}) as response:
-        _raise_for_status(provider, response)
-        chunks, size = [], 0
-        for chunk in response.iter_bytes():
-            size += len(chunk)
-            if size > MAX_AUDIO_BYTES:
-                raise ProviderError(f"{provider}: audio file is larger than allowed.")
-            chunks.append(chunk)
-        mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
-    path_ext = urlparse(url).path.rsplit(".", 1)[-1].lower() if "." in urlparse(url).path else ""
-    ext = _EXT_BY_MIME.get(mime) or (path_ext if path_ext in {"wav", "mp3", "flac", "ogg"}
-                                     else "wav")
-    return b"".join(chunks), ext
-
-
-def _poll(deadline: float, interval: float, sleep: Callable[[float], None]) -> None:
-    if time.monotonic() > deadline:
-        raise RetryableProviderError("music generation timed out at the provider.")
-    sleep(interval)
 
 
 @dataclass
@@ -117,7 +84,7 @@ class FalAceStepProvider:
                         break
                     progress(0.3 if state == "IN_QUEUE" else 0.55,
                              "queued" if state == "IN_QUEUE" else "generating")
-                    _poll(deadline, self.poll_s, self.sleep)
+                    wait_or_timeout(deadline, self.poll_s, self.sleep, "music generation")
                 result = client.get(response_url)
                 _raise_for_status(self.name, result)
                 body = result.json()
@@ -178,7 +145,7 @@ class ReplicateAceStepProvider:
                 prediction = resp.json()
                 while prediction.get("status") not in {"succeeded", "failed", "canceled"}:
                     progress(0.5, "generating")
-                    _poll(deadline, self.poll_s, self.sleep)
+                    wait_or_timeout(deadline, self.poll_s, self.sleep, "music generation")
                     poll = client.get(prediction["urls"]["get"])
                     _raise_for_status(self.name, poll)
                     prediction = poll.json()
@@ -243,7 +210,7 @@ class AceStepServerProvider:
                         raise ProviderError(f"{self.name}: generation failed: "
                                             f"{str(item.get('error'))[:200]}")
                     progress(0.5, item.get("stage") or "generating")
-                    _poll(deadline, self.poll_s, self.sleep)
+                    wait_or_timeout(deadline, self.poll_s, self.sleep, "music generation")
                 audios = item["result"]
                 audios = json.loads(audios) if isinstance(audios, str) else audios
                 first = audios[0]
