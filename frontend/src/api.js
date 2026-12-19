@@ -140,6 +140,101 @@ export const api = {
     return api.runJob("remix", params, { onProgress });
   },
 
+  // ─── Voice Studio (F10-F12) ───────────────────────────────────────────────
+
+  /** Public download URL for any stored file id. */
+  fileUrl(fileId) {
+    return `${API_BASE}/v1/files/${fileId}/download`;
+  },
+
+  /** @returns {Promise<Array<{voice_id, name, status, challenge, consent_verified, reference_seconds, reference_url, stats, samples}>>} */
+  async listVoices() {
+    const res = await apiFetch(`/v1/voices`);
+    if (!res.ok) throw new Error("Could not load your voices");
+    return res.json();
+  },
+
+  createVoice(name) {
+    return postJSON("/v1/voices", { name }, "Could not create the voice");
+  },
+
+  async deleteVoice(voiceId) {
+    const res = await apiFetch(`/v1/voices/${voiceId}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) throw new Error("Could not delete the voice");
+  },
+
+  renewChallenge(voiceId) {
+    return postJSON(`/v1/voices/${voiceId}/challenge`, {}, "Could not get a new phrase");
+  },
+
+  /**
+   * Send the spoken consent phrase. Resolves {voice, check: {verified, ratio, missing_codes, transcript}}.
+   */
+  async submitConsent(voiceId, blob, filename = "consent.webm") {
+    const form = new FormData();
+    form.append("file", blob, filename);
+    const res = await apiFetch(`/v1/voices/${voiceId}/consent`, { method: "POST", body: form });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || "Consent check failed");
+    return body;
+  },
+
+  /**
+   * Add a singing take. Resolves {voice, quality} when accepted; a rejected take throws an
+   * Error with `.quality` (the full report: verdict, score, snr_db, issues, ...).
+   */
+  async addVoiceSample(voiceId, blob, filename = "take.webm") {
+    const form = new FormData();
+    form.append("file", blob, filename);
+    const res = await apiFetch(`/v1/voices/${voiceId}/samples`, { method: "POST", body: form });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(body.detail || "This take couldn't be used");
+      err.quality = body.quality;
+      throw err;
+    }
+    return body;
+  },
+
+  /** The clip the voice engine clones from, as an object URL (the endpoint is owner-only). */
+  async voiceReferenceUrl(voiceId) {
+    const res = await apiFetch(`/v1/voices/${voiceId}/reference`);
+    if (!res.ok) throw new Error("Could not load the reference clip");
+    return URL.createObjectURL(await res.blob());
+  },
+
+  /** @returns {Promise<{renders, rated, average_rating, rating_trend, best_arm, arms, history, tags, suggestions}>} */
+  async voiceInsights(voiceId) {
+    const res = await apiFetch(`/v1/voices/${voiceId}/insights`);
+    if (!res.ok) throw new Error("Could not load insights");
+    return res.json();
+  },
+
+  /** Rate a render 1-5 with optional tags; the voice agent learns from it. */
+  rateRender(renderId, rating, tags = []) {
+    return postJSON(`/v1/renders/${renderId}/feedback`, { rating, tags }, "Could not save the rating");
+  },
+
+  /** Song search (Deezer / iTunes). @returns {Promise<Array<{id, title, artist, album, cover_url, duration_s, preview_url}>>} */
+  async searchSongs(q, limit = 8) {
+    const res = await apiFetch(`/v1/songs/search?q=${encodeURIComponent(q)}&limit=${limit}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "Search failed");
+    }
+    return res.json();
+  },
+
+  /** AI cover: a section of an uploaded song, sung in the user's voice. */
+  cover(params, onProgress) {
+    return api.runJob("cover", params, { onProgress });
+  },
+
+  /** Sing My Song: a new AI song, sung in the user's voice. */
+  voiceSong(params, onProgress) {
+    return api.runJob("voice_song", params, { onProgress });
+  },
+
   /**
    * Upload an audio file.
    * @param {File} file
