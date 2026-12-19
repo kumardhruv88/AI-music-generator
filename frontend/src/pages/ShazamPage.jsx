@@ -1,8 +1,7 @@
 import { useState, useRef } from "react";
 import { Mic, MicOff, Music, ExternalLink, Search, Loader } from "lucide-react";
 
-// Gradio-based Song Detection Space (dejavu fingerprinting)
-const BACKEND_URL = "https://bharatverse11-song-detection.hf.space";
+import { API_BASE as BACKEND_URL } from "../api";
 const RECORD_DURATION = 10000; // 10 seconds for better recognition
 
 export default function ShazamPage() {
