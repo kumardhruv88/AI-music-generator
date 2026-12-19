@@ -66,7 +66,10 @@ class Settings(BaseSettings):
 
     # Music generation (providers are tried in order; unconfigured ones are skipped).
     # "mock" synthesises a test beat locally and is only honoured in local/test envs.
-    music_providers: str = "fal,replicate,acestep"
+    music_providers: str = "hfspace,fal,replicate,acestep"
+    hf_token: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("AUTOMIX_HF_TOKEN", "HF_TOKEN"))
+    hf_music_space: str = "victor/ace-step-jam"  # free ZeroGPU Space running ACE-Step 1.5
     fal_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_FAL_KEY", "FAL_KEY")
     )

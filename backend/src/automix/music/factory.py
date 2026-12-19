@@ -9,6 +9,7 @@ import httpx
 from automix.music.providers import (
     AceStepServerProvider,
     FalAceStepProvider,
+    HFSpaceAceStepProvider,
     MockMusicProvider,
     MusicProvider,
     ReplicateAceStepProvider,
@@ -23,6 +24,11 @@ def build_music_providers(
 ) -> list[MusicProvider]:
     timeout, poll = settings.music_timeout_seconds, settings.music_poll_seconds
     available: dict[str, MusicProvider] = {}
+    if settings.env not in {"test"} or settings.hf_token:
+        # Public Spaces work without a token too, but with a tiny anonymous GPU allowance.
+        token = settings.hf_token.get_secret_value() if settings.hf_token else None
+        available["hfspace"] = HFSpaceAceStepProvider(
+            token, settings.hf_music_space, max(timeout, 300.0), transport)
     if settings.fal_key:
         available["fal"] = FalAceStepProvider(
             settings.fal_key.get_secret_value(), settings.fal_model, timeout, poll, transport)
