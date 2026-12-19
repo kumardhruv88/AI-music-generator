@@ -94,7 +94,10 @@ export default function ShazamPage() {
       }
       return new MediaStream(stream.getAudioTracks());
     }
-    return navigator.mediaDevices.getUserMedia({ audio: { ...RAW_AUDIO, channelCount: 1 } });
+    // Microphone: the browser's default processing, as the original page used. Its auto gain
+    // lifts a quiet laptop mic to a level Shazam can match; for a song playing on this same
+    // computer, the tab option above records it without the mic.
+    return navigator.mediaDevices.getUserMedia({ audio: true });
   }
 
   async function startListening(kind = source) {
