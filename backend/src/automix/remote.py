@@ -118,3 +118,29 @@ def decode_data_url(value: str) -> tuple[bytes, str]:
         raise ProviderError("expected a base64 data URL")
     mime = header[5:].split(";")[0].lower()
     return base64.b64decode(body, validate=True), EXT_BY_MIME.get(mime, "wav")
+
+
+def gradio_upload(client: httpx.Client, provider: str, host: str, data: bytes,
+                  filename: str) -> dict:
+    """Upload a file to a Gradio Space; returns the FileData dict its endpoints accept."""
+    res = client.post(f"{host}/gradio_api/upload", files={"files": (filename, data)})
+    raise_for_status(provider, res)
+    paths = res.json()
+    if not isinstance(paths, list) or not paths:
+        raise ProviderError(f"{provider}: upload failed.")
+    return {"path": paths[0], "orig_name": filename, "meta": {"_type": "gradio.FileData"}}
+
+
+def gradio_file(client: httpx.Client, provider: str, host: str, value) -> tuple[bytes, str]:
+    """Fetch a Gradio file output (FileData dict, path, URL or data URL) -> (bytes, extension)."""
+    if isinstance(value, list) and value:
+        value = value[0]
+    if isinstance(value, str) and value.startswith("data:"):
+        return decode_data_url(value)
+    if isinstance(value, dict) and (value.get("url") or value.get("path")):
+        url = value.get("url") or f"{host}/gradio_api/file={value['path']}"
+    elif isinstance(value, str) and value:
+        url = value if value.startswith("http") else f"{host}/gradio_api/file={value}"
+    else:
+        raise ProviderError(f"{provider}: unexpected file output.")
+    return download_audio(client, provider, url)
