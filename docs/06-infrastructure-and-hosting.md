@@ -30,6 +30,16 @@
 ### Zero-cost alternative for an always-on CPU box (optional)
 **Oracle Cloud Always Free** Ampere A1 VM (historically 4 OCPU / 24 GB RAM / 200 GB disk, **U**; capacity is often unavailable in popular regions). If we get one, it can run the API, Postgres and the CPU workers in Docker Compose at $0 with no cold starts. Treat it as an opportunistic bonus, not as the plan of record.
 
+## 2a. Existing Vercel deployment (owner's account): rules
+
+The frontend is **already live on Vercel** at `ai-music-generator-blond.vercel.app` and builds from `main`. To avoid breaking it:
+
+1. **Root directory:** the Vercel project must use **Root Directory = `frontend`**, which uses `frontend/vercel.json`. The duplicate root `vercel.json` was removed. Check this in *Vercel → Project → Settings → Build & Deployment* before merging.
+2. **Environment variable:** set `VITE_API_BASE_URL` under *Settings → Environment Variables*, for both *Production* and *Preview*. It must point at our deployed API (staging URL for Preview, production URL for Production). Vite bakes it in at build time, so a redeploy is needed after changing it.
+3. **Merge order:** don't merge `rebuild/foundation` into `main` until the API is deployed and `VITE_API_BASE_URL` is set. Otherwise production falls back to `http://localhost:8000` and every backend feature, including song recognition, stops working on the live site.
+4. **Previews:** every pushed branch gets a Vercel preview URL automatically. Use those for QA, and add the `*.vercel.app` preview domain to the API's CORS allow-list (regex).
+5. **Plan:** Vercel Hobby is for non-commercial use. Upgrade the team to Pro (decision L6) before the company launch.
+
 ## 3. Environments
 
 | Env | Frontend | API | Workers | Data |
