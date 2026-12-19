@@ -23,7 +23,9 @@ def test_health_reports_capabilities(client):
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "ok"
-    assert body["capabilities"] == {"lyrics": True, "music": True, "prompt_guard": False}
+    assert body["capabilities"] == {
+        "lyrics": True, "music": True, "prompt_guard": False, "analysis": True, "mix": True,
+        "recognition": False, "voice_studio": False}
 
 
 def test_request_id_is_echoed_or_minted(client):
