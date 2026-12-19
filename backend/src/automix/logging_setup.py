@@ -31,3 +31,7 @@ def configure_logging(level: str = "INFO") -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level.upper())
+    # Our own access log and provider metrics already cover outbound calls; httpx's per-request
+    # INFO lines are noise (and would log full provider URLs).
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
