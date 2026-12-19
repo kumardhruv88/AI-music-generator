@@ -20,6 +20,7 @@ dependencies = [
     "scipy>=1.11",
     "pyloudnorm>=0.1.1",
     "imageio-ffmpeg>=0.5",  # static ffmpeg for hosts without one (webm/m4a uploads)
+    "onnxruntime>=1.17",  # CPU inference for the shipped audio tagger
 ]
 
 [project.optional-dependencies]
@@ -28,6 +29,9 @@ dev = ["pytest>=8", "ruff>=0.4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"automix.analysis" = ["models/*.onnx", "models/*.npy", "models/*.csv"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
