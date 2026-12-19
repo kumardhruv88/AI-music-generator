@@ -85,6 +85,11 @@ class Settings(BaseSettings):
     # Abuse protection (per client IP, per hour)
     rate_limit_lyrics_per_hour: int = 60
     rate_limit_generate_per_hour: int = 20
+    # Number of reverse proxies in front of the API (Render = 1). Their X-Forwarded-For entry is
+    # trusted for the client IP; 0 means use the socket peer (spoofing-safe default).
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+    # When set, GET /v1/metrics/ai requires "Authorization: Bearer <token>".
+    metrics_token: SecretStr | None = None
 
     @property
     def cors_origin_list(self) -> list[str]:
