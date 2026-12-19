@@ -1,5 +1,6 @@
 """Singing voice conversion: re-sing an isolated vocal in the user's voice.
 
+- HFSpaceSeedVC Seed-VC's singing model on its free ZeroGPU Space (counts against HF_TOKEN)
 - ModalSeedVC   client for our self-hosted Seed-VC app on Modal (infra/modal/seed_vc_app.py)
 - MockConverter deterministic local stand-in (formant-free pitch shift) for dev and tests
 
@@ -24,7 +25,14 @@ from scipy.signal import resample
 from automix.ai.providers import RetryableProviderError
 from automix.audio.io import decode, encode, from_array, match_length
 from automix.errors import ProviderError
-from automix.remote import raise_for_status, wait_or_timeout
+from automix.remote import (
+    gradio_call,
+    gradio_file,
+    gradio_upload,
+    raise_for_status,
+    space_host,
+    wait_or_timeout,
+)
 
 ProgressFn = Callable[[float, str], None]
 
@@ -68,6 +76,51 @@ class VoiceConverter(Protocol):
 
 def _noop(_p: float, _s: str) -> None:
     return None
+
+
+@dataclass
+class HFSpaceSeedVC:
+    """Seed-VC singing voice conversion (44 kHz, F0-conditioned) on the authors' public
+    ZeroGPU Space. Free, but limited by the account's daily GPU quota; the Space returns no
+    speaker-similarity score, so the agent learns from user ratings alone."""
+
+    token: str | None
+    space: str = "Plachta/Seed-VC"
+    timeout_s: float = 600.0
+    transport: httpx.BaseTransport | None = None
+    name: str = "hfspace-seedvc"
+    model: str = "seed-vc-svc-44k"
+
+    def payload(self, source: dict, reference: dict, settings: ConversionSettings) -> list:
+        """Inputs of the Space's singing endpoint (`/predict_1`), in order."""
+        return [source, reference, float(settings.diffusion_steps),
+                float(settings.length_adjust), float(settings.cfg_rate), True,
+                bool(settings.auto_f0_adjust), float(settings.semitone_shift)]
+
+    def convert(self, source: bytes, reference: bytes, settings: ConversionSettings,
+                progress: ProgressFn = _noop) -> ConversionResult:
+        host = space_host(self.space)
+        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        with httpx.Client(timeout=httpx.Timeout(60, read=self.timeout_s), headers=headers,
+                          transport=self.transport, follow_redirects=True) as client:
+            try:
+                src = gradio_upload(client, self.name, host, source, "source.flac")
+                ref = gradio_upload(client, self.name, host, reference, "reference.wav")
+                progress(0.1, "converting voice on the free GPU")
+                out = gradio_call(client, self.name, host, "predict_1",
+                                  self.payload(src, ref, settings),
+                                  deadline=time.monotonic() + self.timeout_s)
+                audio, _ext = gradio_file(client, self.name, host, out[-1])
+            except httpx.HTTPError as exc:
+                raise RetryableProviderError(f"{self.name}: network error ({exc!s}).") from exc
+            except (IndexError, KeyError, TypeError) as exc:
+                raise ProviderError(f"{self.name}: unexpected response ({exc!s}).") from exc
+        if not audio:
+            raise ProviderError(f"{self.name}: empty audio.")
+        clip = decode(audio)
+        progress(0.95, "converted")
+        return ConversionResult(audio=encode(clip, "wav"), sample_rate=clip.sr, similarity=None,
+                                provider=self.name, model=self.model)
 
 
 @dataclass

@@ -109,7 +109,10 @@ def test_build_converter_from_settings():
         return build_converter(Settings(_env_file=None, **kw))
 
     assert make() is None
-    assert make(seedvc_url="https://x") is None  # token required too
-    assert isinstance(make(seedvc_url="https://x", seedvc_token="t"), ModalSeedVC)
+    assert make(hf_token="hf", env="test") is None  # never calls a Space from tests
+    assert make(hf_token="hf", env="production").name == "hfspace-seedvc"
+    assert make(voice_converter="modal", seedvc_url="https://x") is None  # token required too
+    assert isinstance(make(voice_converter="modal", seedvc_url="https://x", seedvc_token="t"),
+                      ModalSeedVC)
     assert isinstance(make(voice_converter="mock", env="test"), MockConverter)
     assert make(voice_converter="mock", env="production") is None
