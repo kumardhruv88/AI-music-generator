@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   UploadCloud,
@@ -17,6 +17,7 @@ import {
   Headphones
 } from "lucide-react";
 
+import { api } from "./api";
 import HeroPage from "./pages/HeroPage";
 import DashboardPage from "./pages/DashboardPage";
 import UploadPage from "./pages/UploadPage";
@@ -51,6 +52,24 @@ export default function App() {
   const [page, setPage] = useState("hero");
   const [tracks, setTracks] = useState([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Restore this browser's library from the API (uploads persist server-side).
+  useEffect(() => {
+    let cancelled = false;
+    api.listFiles()
+      .then((files) => {
+        if (cancelled) return;
+        setTracks((prev) => {
+          const known = new Set(prev.map((t) => t.file_id));
+          const restored = files
+            .filter((f) => !known.has(f.file_id))
+            .map((f) => ({ ...f, analyzed: false, uploadedAt: f.created_at }));
+          return [...prev, ...restored];
+        });
+      })
+      .catch(() => {}); // API offline: keep the in-memory library
+    return () => { cancelled = true; };
+  }, []);
 
   // If we are on the landing hero page, render it full screen without sidebar
   if (page === "hero") {
