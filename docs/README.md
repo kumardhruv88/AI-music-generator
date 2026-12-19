@@ -36,6 +36,7 @@ AutoMixAI is an AI music platform: audio analysis, an automatic DJ mixer, AI mus
 | 12 | [Backend developer guide](12-backend-guide.md) | Backend |
 | 13 | [ML and audio logic](13-ml-and-audio-logic.md) | ML / audio |
 | 14 | [New features and improvements](14-new-features-and-improvements.md) | Product |
+| 15 | [AI engineering: gateway, guardrails, latency, cost](15-ai-engineering.md) | AI / backend |
 
 ## Feature plans
 | ID | Feature | Page | Phase |
