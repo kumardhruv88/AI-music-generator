@@ -41,7 +41,7 @@ def make_settings(tmp_path, **overrides) -> Settings:
         storage_dir=str(tmp_path / "files"),
         public_base_url="http://testserver",
         music_providers="mock",
-        **overrides,
+        **{"recognition_space_url": "", **overrides},  # never call the real recognition Space
     )
 
 

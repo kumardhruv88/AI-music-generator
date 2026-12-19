@@ -2,7 +2,13 @@ import httpx
 import numpy as np
 
 from automix.audio import io as aio
-from automix.recognition import RapidShazam, parse_shazam
+from automix.recognition import (
+    RapidShazam,
+    RecognitionService,
+    SpaceShazam,
+    normalize_peak,
+    parse_shazam,
+)
 
 SHAZAM = {
     "matches": [{"id": "1", "offset": 68.3}],
@@ -101,3 +107,56 @@ def test_clip_is_the_loudest_ten_seconds():
     assert loudest_window(audio, 10.0) == pytest.approx(3.0, abs=0.25)
     short = aio.from_array(music[: 5 * sr, None], sr)
     assert loudest_window(short, 10.0) == 0.0
+
+
+SPACE_FOUND = {"status": "found", "title": "Tum Hi Ho", "artist": "Arijit Singh",
+               "album": "Aashiqui 2", "cover": "https://img/c.jpg", "year": "2013",
+               "spotify": "spotify:search:Tum%20Hi%20Ho", "apple_music": None,
+               "shazam_url": "https://www.shazam.com/track/1", "score": 3, "source": "shazam"}
+
+
+def space(handler):
+    return SpaceShazam("https://space.example", transport=httpx.MockTransport(handler))
+
+
+def test_space_recogniser_parses_the_original_response():
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        return httpx.Response(200, json=SPACE_FOUND)
+
+    m = space(handler).recognize(b"mp3").to_response()
+    assert seen["url"] == "https://space.example/recognize"
+    assert m["title"] == "Tum Hi Ho" and m["artist"] == "Arijit Singh"
+    assert m["release_date"] == "2013" and m["provider"] == "shazam-core"
+    assert m["spotify"] == "https://open.spotify.com/search/Tum%20Hi%20Ho"
+
+
+def test_space_failures_fall_through_to_the_next_provider():
+    def down(request):
+        raise httpx.ConnectError("asleep")
+
+    assert space(down).recognize(b"x") is None
+    assert space(lambda r: httpx.Response(503, text="building")).recognize(b"x") is None
+    missing = httpx.Response(200, json={"status": "not_found"})
+    assert space(lambda r: missing).recognize(b"x") is None
+
+    class Backup:
+        name = "backup"
+
+        def recognize(self, mp3):
+            return parse_shazam(SHAZAM)
+
+    sr = 44100
+    tone = (0.3 * np.sin(2 * np.pi * 440 * np.arange(sr * 4) / sr)).astype(np.float32)
+    wav = aio.encode(aio.Audio(tone[:, None], sr), "wav")
+    out = RecognitionService([space(down), Backup()]).recognize(wav, "clip.wav")
+    assert out["status"] == "found" and out["title"] == "Tum Hi Ho"
+
+
+def test_quiet_recordings_are_lifted_and_silence_is_left_alone():
+    quiet = aio.Audio(np.full((100, 1), 0.01, dtype=np.float32), 44100)
+    assert abs(float(np.max(np.abs(normalize_peak(quiet).samples))) - 0.89) < 1e-4
+    silent = aio.Audio(np.zeros((100, 1), dtype=np.float32), 44100)
+    assert float(np.max(np.abs(normalize_peak(silent).samples))) == 0.0

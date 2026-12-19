@@ -1,6 +1,9 @@
 """Song recognition (F05): "what's this song?" from a short microphone clip.
 
-Provider: the Shazam Song Recognition API on RapidAPI (free plan: 2,500 requests/month).
+Providers, tried in order until one matches:
+- the original AutoMixAI recogniser (a Hugging Face Space calling Shazam Core on RapidAPI),
+  which the first version of the app used;
+- the Shazam Song Recognition API on RapidAPI (free plan: 2,500 requests/month).
 The browser's recording (webm/opus, wav, mp3...) is decoded with ffmpeg and re-encoded as a
 <= 10 s mono MP3, which keeps the upload small and the answer fast.
 """
@@ -80,6 +83,36 @@ class RapidShazam:
         return parse_shazam(res.json())
 
 
+@dataclass
+class SpaceShazam:
+    """The original recogniser: a Hugging Face Space exposing POST /recognize (multipart
+    "file") that answers {"status": "found", "title", "artist", "album", "cover", ...}.
+    Any failure (Space asleep, quota, timeout) returns None so the next provider is tried."""
+
+    url: str = "https://bharatverse11-song-detection.hf.space"
+    timeout_s: float = 60.0
+    transport: httpx.BaseTransport | None = None
+    name: str = "shazam-core"
+
+    def recognize(self, mp3: bytes) -> Match | None:
+        try:
+            with httpx.Client(timeout=self.timeout_s, transport=self.transport) as client:
+                res = client.post(f"{self.url.rstrip('/')}/recognize",
+                                  files={"file": ("clip.mp3", mp3, "audio/mpeg")})
+            body = res.json() if res.status_code == 200 else {}
+        except (httpx.HTTPError, ValueError):
+            return None
+        if not isinstance(body, dict) or body.get("status") != "found" or not body.get("title"):
+            return None
+        spotify = body.get("spotify") or None
+        if spotify and spotify.startswith("spotify:search:"):
+            spotify = "https://open.spotify.com/search/" + spotify.removeprefix("spotify:search:")
+        return Match(title=body["title"], artist=body.get("artist") or "Unknown Artist",
+                     album=body.get("album"), release_date=body.get("year"),
+                     cover=body.get("cover"), apple_music=body.get("apple_music"),
+                     shazam_url=body.get("shazam_url"), spotify=spotify, provider=self.name)
+
+
 def parse_shazam(body: dict[str, Any]) -> Match | None:
     track = body.get("track") or {}
     if not track.get("title"):
@@ -119,7 +152,15 @@ def prepare_clip(data: bytes, filename: str | None = None) -> bytes:
                        code="INVALID_PARAMS", status_code=422)
     start = loudest_window(to_mono(audio), CLIP_S)
     clip = resample(to_mono(trim(audio, start, start + CLIP_S)), 44100)
-    return encode(clip, "mp3")
+    return encode(normalize_peak(clip), "mp3")
+
+
+def normalize_peak(audio, target: float = 0.89):
+    """Lift a quiet mic recording to about -1 dBFS (never turns silence into noise)."""
+    peak = float(np.max(np.abs(audio.samples))) if audio.samples.size else 0.0
+    if peak < 1e-4 or peak >= target:
+        return audio
+    return type(audio)((audio.samples * (target / peak)).astype(np.float32), audio.sr)
 
 
 def loudest_window(mono, seconds: float, step_s: float = 0.25) -> float:

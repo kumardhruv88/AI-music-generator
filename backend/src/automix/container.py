@@ -29,7 +29,7 @@ from automix.music.providers import MusicProvider
 from automix.music.router import MusicRouter
 from automix.music.schemas import GenerateParams, SongParams
 from automix.music.service import MusicService
-from automix.recognition import RapidShazam, RecognitionService, Recognizer
+from automix.recognition import RapidShazam, RecognitionService, Recognizer, SpaceShazam
 from automix.restyle.remix import RemixParams, RemixService
 from automix.restyle.spaces import AceAudio2Audio, Restyler, SpaceVocalSplitter, VocalSplitter
 from automix.restyle.style_transfer import StyleTransferParams, StyleTransferService
@@ -197,9 +197,12 @@ def build_services(
                        audio_format=settings.music_audio_format)
 
     if recognizers is None:
-        recognizers = ([RapidShazam(settings.rapidapi_key.get_secret_value(),
-                                    settings.shazam_host, transport=transport)]
-                       if settings.rapidapi_key else [])
+        recognizers = []
+        if settings.recognition_space_url:
+            recognizers.append(SpaceShazam(settings.recognition_space_url, transport=transport))
+        if settings.rapidapi_key:
+            recognizers.append(RapidShazam(settings.rapidapi_key.get_secret_value(),
+                                           settings.shazam_host, transport=transport))
     recognition = RecognitionService(recognizers)
     voice_to_beat = VoiceToBeatService(
         files, music if router.configured else None,

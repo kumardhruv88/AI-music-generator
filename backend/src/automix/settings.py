@@ -141,6 +141,8 @@ class Settings(BaseSettings):
     rapidapi_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_RAPIDAPI_KEY", "RAPIDAPI_KEY"))
     shazam_host: str = "shazam-song-recognition-api.p.rapidapi.com"
+    # The original recogniser (Shazam Core via a Hugging Face Space), tried first; "" turns it off
+    recognition_space_url: str = "https://bharatverse11-song-detection.hf.space"
 
     # Genre / mood / instrument / vocal tagging: an EfficientAT AudioSet model run with
     # onnxruntime on CPU ("mn04_as" is smaller and faster, "none" turns tagging off).
