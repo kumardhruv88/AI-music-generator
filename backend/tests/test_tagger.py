@@ -101,7 +101,7 @@ def test_interpret_quiet_signal_is_neutral_and_instrumental():
 
 
 class FakeTagger:
-    model = "fake"
+    model = version = "fake"
 
     def __init__(self, fail=False):
         self.fail = fail

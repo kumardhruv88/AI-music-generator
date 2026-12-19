@@ -37,7 +37,7 @@ class AnalysisService:
     @property
     def version(self) -> str:
         """Cache key: enabling or changing the tagger re-analyses tracks once."""
-        return f"{ANALYZER_VERSION}+{self.tagger.model}" if self.tagger else ANALYZER_VERSION
+        return f"{ANALYZER_VERSION}+{self.tagger.version}" if self.tagger else ANALYZER_VERSION
 
     def _tags(self, audio) -> dict[str, Any]:
         if self.tagger is None:

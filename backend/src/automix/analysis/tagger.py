@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import csv
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from automix.analysis.heads import FMA_GENRES, OPENMIC_INSTRUMENTS, REFINES, Heads
 
 MODELS_DIR = Path(__file__).parent / "models"
 
@@ -113,6 +115,13 @@ VOCAL_THRESHOLD = 0.03
 MOOD_THRESHOLD = 0.08
 INSTRUMENT_THRESHOLD = 0.02
 
+# AudioSet instrument names the OpenMIC head also covers; anything else (sitar, tabla, harp,
+# harmonica, turntables...) is still reported from AudioSet when the head finds nothing.
+_HEAD_COVERED = {None, "Guitar", "Acoustic Guitar", "Electric Guitar", "Bass Guitar", "Piano",
+                 "Electric Piano", "Organ", "Synthesizer", "Drum Machine", "Drums", "Violin",
+                 "Cello", "Trumpet", "Saxophone", "Flute", "Accordion", "Banjo", "Ukulele",
+                 "Mandolin", "Marimba", "Brass", "Strings"}
+
 
 def hann_symmetric(n: int) -> np.ndarray:
     """torch.hann_window(n, periodic=False)."""
@@ -181,11 +190,23 @@ def _r(x: float) -> float:
 class AudioTagger:
     """Loads lazily (first use) and is safe to share between request threads."""
 
-    def __init__(self, model: str = "mn10_as", models_dir: Path = MODELS_DIR):
+    def __init__(self, model: str = "mn10_as", models_dir: Path = MODELS_DIR,
+                 use_heads: bool = True):
         self.model = model
         self.dir = Path(models_dir)
+        self.use_heads = use_heads
         self._lock = threading.Lock()
         self._session = None
+
+    @cached_property
+    def heads(self) -> Heads:
+        """Our Kaggle-trained heads for this model (empty when none ship or they're disabled)."""
+        return Heads.load(self.dir, self.model) if self.use_heads else Heads()
+
+    @property
+    def version(self) -> str:
+        """Identifies what produced the tags, for the analysis cache."""
+        return f"{self.model}+heads-1" if self.heads else self.model
 
     @property
     def model_path(self) -> Path:
@@ -243,7 +264,51 @@ class AudioTagger:
         return np.mean(probs, axis=0), (np.mean(embs, axis=0) if embs else None)
 
     def tag(self, wave: np.ndarray) -> Tags:
-        return self.interpret(self.probabilities(wave))
+        if not self.heads:
+            return self.interpret(self.probabilities(wave))
+        probs, embedding = self.features(wave)
+        tags = self.interpret(probs)
+        return tags if embedding is None else self.refine(tags, probs, embedding)
+
+    def refine(self, tags: Tags, probs: np.ndarray, embedding: np.ndarray) -> Tags:
+        """Genre, instruments and vocals from the trained heads; mood and tags stay AudioSet."""
+        out = tags
+        if self.heads.genre is not None:
+            p = self.heads.genre(probs, embedding)
+            order = np.argsort(-p)[:3]
+            top = [{"genre": FMA_GENRES.get(self.heads.genre.classes[i],
+                                            self.heads.genre.classes[i].lower()),
+                    "confidence": _r(p[i]), "score": _r(p[i])} for i in order]
+            if tags.genre in REFINES.get(top[0]["genre"], ()):  # e.g. rock -> metal
+                top[0] = {**top[0], "genre": tags.genre}
+                top = [top[0]] + [g for g in top[1:] if g["genre"] != tags.genre]
+            out = replace(out, genre=top[0]["genre"], genre_confidence=top[0]["confidence"],
+                          genre_top3=top)
+        head = self.heads.instruments
+        if head is not None:
+            q = head(probs, embedding)
+            thr = head.thresholds if head.thresholds is not None else np.full(len(q), 0.5)
+            names = head.classes
+            changes = {}
+            if "voice" in names:
+                v = names.index("voice")
+                changes |= {"has_vocals": bool(q[v] >= thr[v]), "vocal_confidence": _r(q[v])}
+            ranked = sorted((i for i, n in enumerate(names) if n != "voice"),
+                            key=lambda i: -q[i])
+            top_inst = [{"instrument": OPENMIC_INSTRUMENTS.get(names[i], names[i].title()),
+                         "confidence": _r(q[i])} for i in ranked[:3]]
+            lead = ranked[0]
+            if q[lead] >= thr[lead]:
+                changes |= {"dominant_instrument": top_inst[0]["instrument"],
+                            "instrument_confidence": top_inst[0]["confidence"],
+                            "instruments_top3": top_inst}
+            elif tags.dominant_instrument in _HEAD_COVERED:
+                # otherwise nothing OpenMIC knows is playing: keep AudioSet's find (sitar...)
+                changes |= {"dominant_instrument": None,
+                            "instrument_confidence": top_inst[0]["confidence"],
+                            "instruments_top3": top_inst}
+            out = replace(out, **changes)
+        return replace(out, tagger=f"efficientat-{self.model}+automix-heads")
 
     def interpret(self, probs: np.ndarray) -> Tags:
         p = {name: float(probs[i]) for name, i in self.index.items()}
