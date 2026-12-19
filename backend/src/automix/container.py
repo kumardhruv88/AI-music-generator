@@ -26,6 +26,7 @@ from automix.music.providers import MusicProvider
 from automix.music.router import MusicRouter
 from automix.music.schemas import GenerateParams, SongParams
 from automix.music.service import MusicService
+from automix.recognition import RapidShazam, RecognitionService, Recognizer
 from automix.separation import FalDemucsSeparator, MockSeparator, SeparationService, Separator
 from automix.settings import Settings
 from automix.songs import DeezerSearch, ITunesSearch, SongSearchService
@@ -61,6 +62,7 @@ class Services:
     studio: StudioService | None = None
     analysis: AnalysisService | None = None
     mixer: MixService | None = None
+    recognition: RecognitionService | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -89,6 +91,7 @@ def build_services(
     transcriber: Transcriber | object | None = _DEFAULT,
     separator: Separator | object | None = _DEFAULT,
     converter: VoiceConverter | object | None = _DEFAULT,
+    recognizers: list[Recognizer] | None = None,
 ) -> Services:
     db = Database(settings.database_url)
     files = FileService(db, LocalBlobStore(Path(settings.storage_dir)))
@@ -146,6 +149,12 @@ def build_services(
                        output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
                        audio_format=settings.music_audio_format)
 
+    if recognizers is None:
+        recognizers = ([RapidShazam(settings.rapidapi_key.get_secret_value(),
+                                    settings.shazam_host, transport=transport)]
+                       if settings.rapidapi_key else [])
+    recognition = RecognitionService(recognizers)
+
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
     jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
@@ -157,7 +166,8 @@ def build_services(
                   precheck=lambda p, client_id: studio.check_voice_song(p, client_id))
 
     return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
-                    voices, songs, separation, converter, agent, studio, analysis, mixer)
+                    voices, songs, separation, converter, agent, studio, analysis, mixer,
+                    recognition)
 
 
 def build_separator(settings: Settings,

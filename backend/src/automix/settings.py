@@ -128,6 +128,12 @@ class Settings(BaseSettings):
     rate_limit_upload_per_hour: int = 60
     rate_limit_search_per_hour: int = 300
     rate_limit_analyze_per_hour: int = 120
+    rate_limit_recognize_per_hour: int = 30  # the free Shazam plan is 2,500/month in total
+
+    # Song recognition (F05): Shazam Song Recognition API on RapidAPI
+    rapidapi_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("AUTOMIX_RAPIDAPI_KEY", "RAPIDAPI_KEY"))
+    shazam_host: str = "shazam-song-recognition-api.p.rapidapi.com"
     # Number of reverse proxies in front of the API (Render = 1). Their X-Forwarded-For entry is
     # trusted for the client IP; 0 means use the socket peer (spoofing-safe default).
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)

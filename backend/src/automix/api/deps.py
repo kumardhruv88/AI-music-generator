@@ -27,6 +27,7 @@ def enforce_limit(request: Request, bucket: str) -> None:
         "upload": settings.rate_limit_upload_per_hour,
         "search": settings.rate_limit_search_per_hour,
         "analyze": settings.rate_limit_analyze_per_hour,
+        "recognize": settings.rate_limit_recognize_per_hour,
     }
     ip = client_ip(request, settings.trusted_proxy_hops)
     get_limiter(request).hit(bucket, ip, limits[bucket])
