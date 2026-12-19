@@ -31,9 +31,10 @@ class JobContext:
 
     _MIN_INTERVAL_S = 0.5
 
-    def __init__(self, service: JobService, job_id: str):
+    def __init__(self, service: JobService, job_id: str, client_id: str | None = None):
         self._service = service
         self.job_id = job_id
+        self.client_id = client_id  # who submitted the job (ownership checks in handlers)
         self._last_write = 0.0
 
     def progress(self, fraction: float, stage: str) -> None:
@@ -45,6 +46,7 @@ class JobContext:
 
 
 Handler = Callable[[BaseModel, JobContext], BaseModel]
+Precheck = Callable[[BaseModel, str | None], None]  # raise AppError to reject at submit time
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,7 @@ class JobType:
     name: str
     params_model: type[BaseModel]
     handler: Handler
+    precheck: Precheck | None = None
 
 
 class JobService:
@@ -62,8 +65,9 @@ class JobService:
         self._lock = threading.Lock()
 
     # ── registry ────────────────────────────────────────────────────────────
-    def register(self, name: str, params_model: type[BaseModel], handler: Handler) -> None:
-        self._types[name] = JobType(name, params_model, handler)
+    def register(self, name: str, params_model: type[BaseModel], handler: Handler,
+                 precheck: Precheck | None = None) -> None:
+        self._types[name] = JobType(name, params_model, handler, precheck)
 
     @property
     def types(self) -> list[str]:
@@ -95,11 +99,13 @@ class JobService:
             params = job_type.params_model.model_validate(raw_params)
         except ValidationError as exc:
             raise InvalidParams(format_validation_error(exc)) from exc
+        if job_type.precheck is not None:
+            job_type.precheck(params, client_id)
 
         job = Job(type=name, params=params.model_dump(mode="json"), client_id=client_id)
         with self.db.session() as s:
             s.add(job)
-        self._pool.submit(self._run, job.id, job_type, params)
+        self._pool.submit(self._run, job.id, job_type, params, client_id)
         return job
 
     def get(self, job_id: str) -> Job:
@@ -128,9 +134,10 @@ class JobService:
                 setattr(job, key, value)
             job.updated_at = utcnow()
 
-    def _run(self, job_id: str, job_type: JobType, params: BaseModel) -> None:
+    def _run(self, job_id: str, job_type: JobType, params: BaseModel,
+             client_id: str | None = None) -> None:
         self._update(job_id, status=JobStatus.RUNNING, stage="starting", progress=0.0)
-        ctx = JobContext(self, job_id)
+        ctx = JobContext(self, job_id, client_id)
         try:
             result = job_type.handler(params, ctx)
         except AppError as exc:
