@@ -43,9 +43,11 @@ def add(client, voice_id, data, headers=H):
 
 # ── consent phrase logic ───────────────────────────────────────────────────
 def test_challenge_has_random_codes():
-    a, b = new_challenge(), new_challenge()
+    a = new_challenge()
     assert len(a.codes) == 3 and all(c in normalise(a.phrase) for c in a.codes)
-    assert a.codes != b.codes or a.phrase != b.phrase
+    # random, so any two may rarely match (1 in ~6,500); check variety over many instead
+    phrases = {new_challenge().phrase for _ in range(50)}
+    assert len(phrases) >= 45
 
 
 def test_verify_tolerates_asr_noise_but_requires_codes():
