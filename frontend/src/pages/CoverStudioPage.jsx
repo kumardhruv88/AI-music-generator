@@ -136,7 +136,7 @@ const GUIDE_KEY = "automix.coverGuide";
 const STEPS = [
   { title: "Set up your voice", text: "In My Voice, read the consent phrase, then record a few takes of you singing. At least 8 seconds of clean singing is needed; 20–30 s gives the best likeness.", action: "my-voice" },
   { title: "Find the song", text: "Start typing a song or artist; results appear as you type. Press ▶ to check it's the right version, then Pick." },
-  { title: "Choose the audio", text: "Start with Quick test · 30 s: it uses the search preview, no file needed. When you like the result, upload the full song (MP3, WAV, M4A, up to 50 MB) to cover any part of it." },
+  { title: "Choose the audio", text: "Full song · auto finds the complete original track for you, in high quality. Quick test · 30 s uses the search preview for a fast first try. Or upload your own file (MP3, WAV, M4A, up to 50 MB)." },
   { title: "Pick a section", text: "Set Start and Length (10–60 s). A chorus with one clear lead singer works best." },
   { title: "Tune the sound", text: "Choose your voice. Leave Key on Auto: it moves the melody an octave if the singer's range is far from yours. Adjust vocal / music levels and fades if you like." },
   { title: "Create and compare", text: "Create cover takes about 1–3 minutes. Then switch between Cover, Original, My vocal and Music to compare." },
@@ -148,6 +148,20 @@ const TIPS = [
   "Songs with a single lead vocal and little echo convert most cleanly.",
   "The free GPU has a daily limit. If a cover says the quota is used up, try again later.",
 ];
+
+function AudioOption({ active, onClick, disabled, icon, title, text, badge }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled}
+      className={`btn ${active ? "btn-primary" : "btn-secondary"}`}
+      style={{ flexDirection: "column", alignItems: "flex-start", gap: 2, padding: "12px 14px", height: "auto", textAlign: "left", position: "relative" }}>
+      <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700 }}>{icon} {title}</span>
+      <span style={{ fontSize: "0.7rem", opacity: 0.8, fontWeight: 400, whiteSpace: "normal", lineHeight: 1.4 }}>{text}</span>
+      {badge && !active && (
+        <span style={{ position: "absolute", top: 6, right: 8, fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: "var(--accent-primary)" }}>{badge}</span>
+      )}
+    </button>
+  );
+}
 
 function CoverGuide({ goToMyVoice }) {
   const [open, setOpen] = useState(() => {
@@ -200,6 +214,10 @@ export default function CoverStudioPage({ tracks, setTracks, setPage }) {
   const [fileId, setFileId] = useState("");
   const [uploading, setUploading] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [matched, setMatched] = useState(null);
+  const [audioError, setAudioError] = useState("");
+  const [caps, setCaps] = useState({});
   const [source, setSource] = useState("");
   const [voiceId, setVoiceId] = useState("");
   const [start, setStart] = useState(0);
@@ -242,29 +260,50 @@ export default function CoverStudioPage({ tracks, setTracks, setPage }) {
     e.target.value = "";
     if (!file) return;
     setUploading(true);
-    setError("");
+    setAudioError("");
     try {
       await selectFile(await api.uploadFile(file));
       setSource("full");
     } catch (err) {
-      setError(err.message);
+      setAudioError(err.message);
     } finally {
       setUploading(false);
     }
   };
 
+  useEffect(() => { api.capabilities().then(setCaps); }, []);
+
+  // A new pick invalidates the previous song's audio choice.
+  useEffect(() => { setAudioError(""); setMatched(null); }, [song]);
+
   const takePreview = async () => {
     if (!song?.preview_url) return;
     setImporting(true);
-    setError("");
+    setAudioError("");
     try {
       await selectFile(await api.importPreview(song));
       setLength(30);
       setSource("preview");
     } catch (err) {
-      setError(err.message);
+      setAudioError(err.message);
     } finally {
       setImporting(false);
+    }
+  };
+
+  const takeFullSong = async () => {
+    if (!song) return;
+    setFetching(true);
+    setAudioError("");
+    try {
+      const res = await api.fullSong(song);
+      await selectFile(res);
+      setMatched(res);
+      setSource("auto");
+    } catch (err) {
+      setAudioError(err.message);
+    } finally {
+      setFetching(false);
     }
   };
 
@@ -326,27 +365,40 @@ export default function CoverStudioPage({ tracks, setTracks, setPage }) {
 
           <div className="card" style={{ padding: 22 }}>
             <span style={labelStyle}>2 · Song audio</span>
-            {song?.preview_url && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10, marginBottom: 14 }}>
-                <button type="button" onClick={takePreview} disabled={importing}
-                  className={`btn ${source === "preview" ? "btn-primary" : "btn-secondary"}`}
-                  style={{ flexDirection: "column", alignItems: "flex-start", gap: 2, padding: "12px 14px", height: "auto", textAlign: "left" }}>
-                  <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700 }}>
-                    <Zap size={14} /> {importing ? "Adding preview..." : "Quick test · 30 s"}
-                  </span>
-                  <span style={{ fontSize: "0.7rem", opacity: 0.8, fontWeight: 400, whiteSpace: "normal", lineHeight: 1.4 }}>Use the search preview. Fastest way to hear your voice on it.</span>
-                </button>
-                <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
-                  className={`btn ${source === "full" ? "btn-primary" : "btn-secondary"}`}
-                  style={{ flexDirection: "column", alignItems: "flex-start", gap: 2, padding: "12px 14px", height: "auto", textAlign: "left" }}>
-                  <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700 }}>
-                    <Upload size={14} /> {uploading ? "Uploading..." : "Full song · upload"}
-                  </span>
-                  <span style={{ fontSize: "0.7rem", opacity: 0.8, fontWeight: 400, whiteSpace: "normal", lineHeight: 1.4 }}>Your own audio file. Pick any section up to {MAX_SECTION} s.</span>
-                </button>
+            {song && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginBottom: 14 }}>
+                {caps.full_song && (
+                  <AudioOption active={source === "auto"} onClick={takeFullSong} disabled={fetching}
+                    icon={<Disc3 size={14} />} badge="Best"
+                    title={fetching ? "Finding full song..." : "Full song · auto"}
+                    text="We find and add the complete track for you. Pick any section." />
+                )}
+                {song.preview_url && (
+                  <AudioOption active={source === "preview"} onClick={takePreview} disabled={importing}
+                    icon={<Zap size={14} />} title={importing ? "Adding preview..." : "Quick test · 30 s"}
+                    text="The 30 s search preview. Fastest first try." />
+                )}
+                <AudioOption active={source === "full"} onClick={() => fileRef.current?.click()} disabled={uploading}
+                  icon={<Upload size={14} />} title={uploading ? "Uploading..." : "Upload a file"}
+                  text={`Your own MP3 / WAV / M4A. Sections up to ${MAX_SECTION} s.`} />
               </div>
             )}
-            {song?.preview_url && <span style={{ ...labelStyle, marginBottom: 6 }}>Or pick from your library</span>}
+            {fetching && (
+              <p style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginBottom: 12 }}>
+                Finding the original recording and downloading it in high quality. This takes a few seconds.
+              </p>
+            )}
+            {matched && source === "auto" && (
+              <p style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginBottom: 12, display: "flex", alignItems: "center", gap: 6 }}>
+                <Check size={13} color="var(--success, #22c55e)" />
+                Full song: <strong>{matched.source.title}</strong> · {matched.source.artist}
+                {matched.duration ? ` · ${fmt(matched.duration)}` : ""} · {matched.bitrate_kbps} kbps
+              </p>
+            )}
+            {audioError && (
+              <p style={{ fontSize: "0.76rem", color: "var(--warning)", marginBottom: 12 }}>{audioError}</p>
+            )}
+            {song && <span style={{ ...labelStyle, marginBottom: 6 }}>Or pick from your library</span>}
             <div style={{ display: "flex", gap: 8 }}>
               <select value={fileId} onChange={(e) => { setFileId(e.target.value); setStart(0); setSource(""); }} style={{ ...inputStyle, flex: 1 }}>
                 <option value="">-- From your library --</option>

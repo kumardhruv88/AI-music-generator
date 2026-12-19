@@ -50,6 +50,8 @@ async function postJSON(path, body, fallbackMessage) {
   return res.json();
 }
 
+let capabilitiesPromise = null;
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const api = {
@@ -223,6 +225,25 @@ export const api = {
       throw new Error(err.detail || "Search failed");
     }
     return res.json();
+  },
+
+  /** Which features this API has enabled (from /health), fetched once per page load. */
+  capabilities() {
+    capabilitiesPromise ??= apiFetch("/health")
+      .then((res) => (res.ok ? res.json() : {}))
+      .then((body) => body.capabilities || {})
+      .catch(() => ({}));
+    return capabilitiesPromise;
+  },
+
+  /**
+   * Find the picked song's full-length audio and add it to the library (server permitting).
+   * @returns {Promise<{file_id, filename, duration, bitrate_kbps, source: {title, artist, album}}>}
+   */
+  fullSong(song) {
+    return postJSON("/v1/songs/full",
+      { title: song.title, artist: song.artist || "", duration_s: song.duration_s || null },
+      "Could not get the full song");
   },
 
   /**
