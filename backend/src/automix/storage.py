@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-import io
+import hashlib
 import logging
 import re
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Protocol
 
-import soundfile as sf
-
+from automix.audio.io import UnsupportedAudio, probe, transcode_to_flac
 from automix.db import Database
-from automix.errors import NotFound
+from automix.errors import AppError, NotFound
 from automix.models import StoredFile, new_id
 
 log = logging.getLogger(__name__)
@@ -58,13 +57,14 @@ class LocalBlobStore:
         return self._resolve(key).is_file()
 
 
-def probe_duration(data: bytes) -> float | None:
-    """Best-effort duration in seconds; None if libsndfile can't read the format."""
-    try:
-        info = sf.info(io.BytesIO(data))
-    except Exception:
-        return None
-    return round(float(info.frames) / float(info.samplerate), 3) if info.samplerate else None
+def clean_filename(name: str | None, limit: int = 120) -> str:
+    """Display name only (storage keys are ids): drop paths and control chars, cap length."""
+    base = PurePath((name or "").replace("\\", "/")).name
+    base = re.sub(r"[\x00-\x1f\x7f]", "", base).strip() or "audio"
+    stem, dot, ext = base.rpartition(".")
+    if not dot:
+        return base[:limit]
+    return f"{stem[: max(1, limit - len(ext) - 1)]}.{ext[:8]}"
 
 
 class FileService:
@@ -73,7 +73,8 @@ class FileService:
         self.blobs = blobs
 
     def save_audio(
-        self, data: bytes, *, ext: str, kind: str, filename: str | None = None
+        self, data: bytes, *, ext: str, kind: str, filename: str | None = None,
+        client_id: str | None = None,
     ) -> StoredFile:
         ext = ext.lower().lstrip(".")
         if not _SAFE_EXT.match(ext):
@@ -81,6 +82,7 @@ class FileService:
         file_id = new_id()
         key = f"{kind}s/{file_id}.{ext}"
         self.blobs.put(key, data)
+        info = probe(data)
         record = StoredFile(
             id=file_id,
             kind=kind,
@@ -88,11 +90,76 @@ class FileService:
             filename=filename or f"{file_id}.{ext}",
             mime=AUDIO_MIME.get(ext, "application/octet-stream"),
             size_bytes=len(data),
-            duration_s=probe_duration(data),
+            duration_s=round(info.duration, 3) if info else None,
+            sample_rate=info.sr if info else None,
+            channels=info.channels if info else None,
+            sha256=hashlib.sha256(data).hexdigest(),
+            client_id=client_id,
         )
         with self.db.session() as s:
             s.add(record)
         return record
+
+    def save_upload(
+        self, data: bytes, *, filename: str, client_id: str | None, max_duration_s: float,
+        kind: str = "upload",
+    ) -> tuple[StoredFile, bool]:
+        """Validate and store a user upload. Returns (record, deduplicated).
+
+        Only the header is probed, never the whole file decoded. Formats libsndfile can't read
+        are converted to FLAC once here, so every later step can read just a section.
+        """
+        digest = hashlib.sha256(data).hexdigest()
+        existing = self._find(digest, client_id, kind)
+        if existing is not None:
+            return existing, True
+
+        name = clean_filename(filename)
+        info = probe(data)
+        if info is None:
+            converted = transcode_to_flac(data)
+            info = probe(converted) if converted else None
+            if info is None:
+                raise UnsupportedAudio(
+                    "Could not read this audio file. Use WAV, MP3, FLAC, OGG or M4A.")
+            data, name = converted, f"{PurePath(name).stem}.flac"
+        if info.duration > max_duration_s:
+            raise AppError(
+                f"The track is {info.duration / 60:.1f} min long; the limit is "
+                f"{max_duration_s / 60:.0f} min.", code="TOO_LONG", status_code=422)
+        record = self.save_audio(data, ext=info.ext, kind=kind, filename=name,
+                                 client_id=client_id)
+        # Dedupe on the bytes the user sent, even when we stored a transcoded copy.
+        if record.sha256 != digest:
+            with self.db.session() as s:
+                s.get(StoredFile, record.id).sha256 = digest
+            record.sha256 = digest
+        return record, False
+
+    def _find(self, sha256: str, client_id: str | None, kind: str) -> StoredFile | None:
+        with self.db.session() as s:
+            record = (
+                s.query(StoredFile)
+                .filter_by(sha256=sha256, client_id=client_id, kind=kind)
+                .first()
+            )
+        if record is not None and self.blobs.exists(record.storage_key):
+            return record
+        return None
+
+    def list(self, *, client_id: str | None, kind: str = "upload",
+             limit: int = 100) -> list[StoredFile]:
+        with self.db.session() as s:
+            return (
+                s.query(StoredFile)
+                .filter_by(client_id=client_id, kind=kind)
+                .order_by(StoredFile.created_at.desc())
+                .limit(limit)
+                .all()
+            )
+
+    def read_bytes(self, record: StoredFile) -> bytes:
+        return self.blobs.path(record.storage_key).read_bytes()
 
     def get(self, file_id: str) -> StoredFile:
         with self.db.session() as s:
