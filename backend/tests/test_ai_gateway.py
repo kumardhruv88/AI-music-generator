@@ -47,7 +47,9 @@ def test_low_temperature_requests_are_cached():
     assert gw.complete(req).value == "first"
     assert gw.complete(req).value == "first"  # served from cache, provider not called again
     assert len(p.models) == 1
-    assert gw.metrics.snapshot()["caption:groq"]["cache_hits"] == 1
+    series = gw.metrics.snapshot()
+    assert list(series) == ["caption:groq:big"]  # hits and misses share one series
+    assert series["caption:groq:big"]["cache_hits"] == 1
 
 
 def test_high_temperature_requests_are_not_cached():
@@ -147,3 +149,20 @@ def test_build_providers_respects_order_and_skips_missing_keys():
     settings = Settings(_env_file=None, llm_providers="gemini,groq,openrouter",
                         groq_api_key="g", gemini_api_key="m")
     assert [p.name for p in build_providers(settings)] == ["gemini", "groq"]
+
+
+@pytest.mark.parametrize(("model", "expect_effort"), [("openai/gpt-oss-120b", True),
+                                                      ("llama-3.1-8b-instant", False)])
+def test_reasoning_effort_only_sent_to_reasoning_models(model, expect_effort):
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    p = OpenAICompatibleProvider("groq", "https://x/v1", model, model, "k",
+                                 transport=httpx.MockTransport(handler), reasoning_effort="low")
+    p.complete("s", "u", model=model, temperature=0.5, max_tokens=100)
+    assert ("reasoning_effort" in seen) is expect_effort
+    # hidden reasoning gets its own budget so the visible answer isn't truncated
+    assert seen["max_tokens"] == (100 + p.reasoning_token_headroom if expect_effort else 100)

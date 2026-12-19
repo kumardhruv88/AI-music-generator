@@ -52,6 +52,14 @@ class OpenAICompatibleProvider:
     api_key: str | None = None
     timeout_s: float = 45.0
     transport: httpx.BaseTransport | None = None
+    # Reasoning models (e.g. gpt-oss) think before answering. Low effort keeps latency and
+    # token spend down; the extra budget stops hidden reasoning from truncating the answer.
+    reasoning_effort: str | None = None
+    reasoning_model_prefixes: tuple[str, ...] = ("openai/gpt-oss",)
+    reasoning_token_headroom: int = 1024
+
+    def is_reasoning_model(self, model: str) -> bool:
+        return model.startswith(self.reasoning_model_prefixes)
 
     def complete(
         self, system: str, user: str, *, model: str, temperature: float, max_tokens: int
@@ -65,6 +73,9 @@ class OpenAICompatibleProvider:
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
+        if self.reasoning_effort and self.is_reasoning_model(model):
+            payload["reasoning_effort"] = self.reasoning_effort
+            payload["max_tokens"] = max_tokens + self.reasoning_token_headroom
         started = time.perf_counter()
         try:
             with httpx.Client(timeout=self.timeout_s, transport=self.transport) as client:
@@ -113,7 +124,8 @@ def build_providers(
     if settings.groq_api_key:
         available["groq"] = OpenAICompatibleProvider(
             "groq", "https://api.groq.com/openai/v1", settings.groq_model,
-            settings.groq_fast_model, settings.groq_api_key.get_secret_value(), t, transport)
+            settings.groq_fast_model, settings.groq_api_key.get_secret_value(), t, transport,
+            reasoning_effort=settings.groq_reasoning_effort)
     if settings.gemini_api_key:
         available["gemini"] = OpenAICompatibleProvider(
             "gemini", "https://generativelanguage.googleapis.com/v1beta/openai",
