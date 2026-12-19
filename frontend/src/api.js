@@ -316,27 +316,20 @@ export const api = {
    * @param {object} options - { bassBoost, brightness, vocalBoost, panA, panB, eqTransition }
    * @returns {Promise<{output_file_id, duration, bpm_a, bpm_b, target_bpm, message}>}
    */
-  async mixTracks(fileIdA, fileIdB, crossfadeDuration = 8.0, options = {}) {
-    const res = await apiFetch(`/mix`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        file_id_a: fileIdA,
-        file_id_b: fileIdB,
-        crossfade_duration: crossfadeDuration,
-        bass_boost: options.bassBoost || 0.0,
-        brightness: options.brightness || 0.0,
-        vocal_boost: options.vocalBoost || 0.0,
-        pan_a: options.panA || 0.0,
-        pan_b: options.panB || 0.0,
-        eq_transition: options.eqTransition !== false,
-      }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Mixing failed");
-    }
-    return res.json();
+  mixTracks(fileIdA, fileIdB, crossfadeDuration = 8.0, options = {}, onProgress) {
+    // A background job, polled: a mix takes a minute or more on the free server, longer than
+    // a single request may stay open (that dropped connection showed as "Failed to fetch").
+    return api.runJob("mix", {
+      file_id_a: fileIdA,
+      file_id_b: fileIdB,
+      crossfade_duration: crossfadeDuration,
+      bass_boost: options.bassBoost || 0.0,
+      brightness: options.brightness || 0.0,
+      vocal_boost: options.vocalBoost || 0.0,
+      pan_a: options.panA || 0.0,
+      pan_b: options.panB || 0.0,
+      eq_transition: options.eqTransition !== false,
+    }, { onProgress });
   },
 
   /**

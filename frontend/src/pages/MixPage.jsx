@@ -339,6 +339,7 @@ export default function MixPage({ tracks }) {
   const [trackB, setTrackB] = useState(null);
   const [crossfade, setCrossfade] = useState(8);
   const [loading, setLoading] = useState(false);
+  const [stage, setStage] = useState("");
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
@@ -356,13 +357,14 @@ export default function MixPage({ tracks }) {
     setLoading(true);
     setError(null);
     setResult(null);
+    setStage("");
     try {
       const res = await api.mixTracks(trackA.file_id, trackB.file_id, crossfade, {
         bassBoost,
         brightness,
         vocalBoost,
         eqTransition,
-      });
+      }, (job) => setStage(job.stage || ""));
       setResult(res);
     } catch (err) {
       setError(err.message);
@@ -506,7 +508,8 @@ export default function MixPage({ tracks }) {
                 }}
               >
                 {loading
-                  ? <><span className="spinner" style={{ width: 15, height: 15 }} /> Mixing...</>
+                  ? <><span className="spinner" style={{ width: 15, height: 15 }} />
+                      {stage ? ` ${stage.charAt(0).toUpperCase()}${stage.slice(1)}...` : " Mixing..."}</>
                   : <><Sliders size={16} /> Create DJ Mix</>
                 }
               </button>
