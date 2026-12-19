@@ -6,6 +6,7 @@ import logging
 
 import httpx
 
+from automix.music.beatbank import BeatBankProvider
 from automix.music.providers import (
     AceStepServerProvider,
     FalAceStepProvider,
@@ -40,6 +41,8 @@ def build_music_providers(
         key = settings.acestep_api_key.get_secret_value() if settings.acestep_api_key else None
         available["acestep"] = AceStepServerProvider(
             settings.acestep_base_url, key, timeout, poll, transport)
+    if settings.beat_bank_url:
+        available["beatbank"] = BeatBankProvider(settings.beat_bank_url, transport=transport)
     if settings.env in {"local", "test"}:
         available["mock"] = MockMusicProvider()
     elif "mock" in settings.music_provider_list:

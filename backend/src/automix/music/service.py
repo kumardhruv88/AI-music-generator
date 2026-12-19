@@ -68,6 +68,8 @@ class MusicService:
             provider=result.provider,
             model=result.model,
             title=title,
+            **({"message": "The live GPU is busy, so this is the closest beat from the AutoMix "
+                           "beat bank."} if result.extra.get("closest_match") else {}),
         )
 
     def song(self, params: SongParams, ctx: JobContext) -> GenerateResult:
