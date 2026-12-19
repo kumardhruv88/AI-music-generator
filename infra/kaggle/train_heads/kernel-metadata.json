@@ -10,6 +10,6 @@
   "enable_internet": true,
   "dataset_sources": [],
   "competition_sources": [],
-  "kernel_sources": ["dhruvkumar11/automix-tagger-features"],
+  "kernel_sources": ["dhruvkumar11/automix-tagger-features", "dhruvkumar11/automix-genre-features"],
   "model_sources": []
 }

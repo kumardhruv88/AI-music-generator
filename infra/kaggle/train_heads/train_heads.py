@@ -39,8 +39,23 @@ rng = np.random.default_rng(0)
 # Paths can be overridden to dry-run the script off Kaggle on synthetic features.
 WORK = Path(os.environ.get("WORK_DIR", "/kaggle/working"))
 WORK.mkdir(parents=True, exist_ok=True)
-INPUT = Path(os.environ["INPUT_DIR"]) if "INPUT_DIR" in os.environ else next(
-    p.parent for p in Path("/kaggle/input").rglob("fma_features.npz"))
+INPUT_ROOT = Path(os.environ.get("INPUT_DIR", "/kaggle/input"))
+
+
+def find_input(*names: str) -> Path:
+    """First match, in order of preference, anywhere under the input root (each upstream kernel
+    is mounted in its own folder)."""
+    for name in names:
+        hit = next(INPUT_ROOT.rglob(name), None)
+        if hit is not None:
+            return hit
+    raise SystemExit(f"none of {names} under {INPUT_ROOT}")
+
+
+# Genre: every FMA-medium track when that run exists (testing build), else commercial only
+GENRE_FILE = find_input("fma_all_features.npz", "fma_features.npz")
+OPENMIC_FILE = find_input("openmic_features.npz")
+print("genre features:", GENRE_FILE, "| instrument features:", OPENMIC_FILE, flush=True)
 EPS = 1e-4
 MIN_TRAIN = int(os.environ.get("MIN_TRAIN", "50"))
 
@@ -162,7 +177,7 @@ metrics: dict = {}
 report = ["# AutoMix trained heads", ""]
 
 # ── genre (FMA, commercial licences) ───────────────────────────────────────────────────────
-d = np.load(INPUT / "fma_features.npz", allow_pickle=True)
+d = np.load(GENRE_FILE, allow_pickle=True)
 X, genre, split = features(d), d["genre"].astype(str), d["split"].astype(str)
 counts = {g: int(((genre == g) & (split == "training")).sum()) for g in np.unique(genre)}
 classes = sorted(g for g, c in counts.items() if c >= MIN_TRAIN)
@@ -222,6 +237,13 @@ gm["baseline_audioset"] = {
     "head_macro_f1_same_clips": round(
         f1_score(truth[sub], np.array(classes)[pred][sub], labels=mapped, average="macro"), 4),
 }
+# Fairer head-vs-AudioSet check: the head restricted to the same mapped classes as the baseline
+logits_te = predict(model, Z[te])
+mapped_idx = [classes.index(c) for c in mapped]
+restricted = np.array(mapped)[np.asarray(logits_te)[:, mapped_idx].argmax(1)]
+gm["baseline_audioset"]["head_accuracy_same_clips_same_classes"] = round(
+    float((restricted[sub] == truth[sub]).mean()), 4)
+gm["source"] = GENRE_FILE.name
 metrics["genre"] = gm
 np.savez_compressed(WORK / "genre_head.npz", mean=mean.astype(np.float32),
                     std=std.astype(np.float32), classes=np.array(classes), kind="softmax",
@@ -229,7 +251,7 @@ np.savez_compressed(WORK / "genre_head.npz", mean=mean.astype(np.float32),
                     **model.export())
 
 # ── instruments (OpenMIC-2018) ─────────────────────────────────────────────────────────────
-d = np.load(INPUT / "openmic_features.npz", allow_pickle=True)
+d = np.load(OPENMIC_FILE, allow_pickle=True)
 X = features(d)
 inst = [str(c) for c in d["classes"]]
 y_true, y_mask = d["y_true"].astype(np.float32), d["y_mask"].astype(bool)
@@ -328,7 +350,7 @@ np.savez_compressed(WORK / "instrument_head.npz", mean=mean.astype(np.float32),
 g, i = metrics["genre"], metrics["instruments"]
 b = g["baseline_audioset"]
 report += [
-    "## Genre (FMA, commercial-licence tracks)", "",
+    ("## Genre (FMA, every licence)" if "all" in g["source"] else "## Genre (FMA, commercial-licence tracks)"), "",
     f"Train / val / test clips: {g['n']['train']} / {g['n']['val']} / {g['n']['test']}; "
     f"{len(g['classes'])} classes. Chosen: hidden={g['chosen']['hidden']}, "
     f"weight decay={g['chosen']['weight_decay']}.", "",
@@ -336,8 +358,10 @@ report += [
     f"| Trained head (all test clips) | {g['test_accuracy']:.3f} | {g['test_macro_f1']:.3f} |",
     f"| Trained head ({b['n']} clips with an AudioSet equivalent) | "
     f"{b['head_accuracy_same_clips']:.3f} | {b['head_macro_f1_same_clips']:.3f} |",
+    f"| Trained head, same clips and same classes as AudioSet | "
+    f"{b['head_accuracy_same_clips_same_classes']:.3f} | |",
     f"| Previous AudioSet mapping (same clips) | {b['accuracy']:.3f} | {b['macro_f1']:.3f} |",
-    "", "## Instruments (OpenMIC-2018)", "",
+    "", f"Genre features: `{g['source']}`.", "", "## Instruments (OpenMIC-2018)", "",
     f"Train / val / test clips: {i['n']['train']} / {i['n']['val']} / {i['n']['test']}. "
     f"Chosen: hidden={i['chosen']['hidden']}, weight decay={i['chosen']['weight_decay']}.", "",
     "| | mAP | Macro F1 |", "|---|---|---|",
