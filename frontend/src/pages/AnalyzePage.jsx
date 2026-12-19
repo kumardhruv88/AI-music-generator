@@ -353,9 +353,35 @@ export default function AnalyzePage({ tracks, setTracks }) {
                   <StatCard value={analysis.energy || "medium"} label="Energy" color="var(--warning)" icon={Zap} delay={150} />
                 </div>
 
-                {/* Mood & Vocals row */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                {/* Key, Mood & Vocals row (mood/vocals only when the analyser provides them) */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
+                  {/* Key + Camelot (harmonic mixing) */}
+                  {analysis.key && (
+                    <div className="card animate-in" style={{ padding: "20px 24px", animationDelay: "175ms" }}>
+                      <p className="section-label" style={{ marginBottom: 12 }}>Key</p>
+                      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                        <div style={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: "var(--radius-md)",
+                          background: "rgba(139, 92, 246, 0.1)",
+                          border: "1px solid rgba(139, 92, 246, 0.3)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}>
+                          <Music size={20} color="var(--accent-primary)" />
+                        </div>
+                        <span style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--accent-primary)" }}>
+                          {analysis.key}
+                        </span>
+                        {analysis.camelot && <span className="tag tag-sm">{analysis.camelot}</span>}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Mood */}
+                  {analysis.mood && (
                   <div className="card animate-in" style={{ padding: "20px 24px", animationDelay: "200ms" }}>
                     <p className="section-label" style={{ marginBottom: 12 }}>Mood</p>
                     {(() => {
@@ -392,8 +418,10 @@ export default function AnalyzePage({ tracks, setTracks }) {
                       );
                     })()}
                   </div>
+                  )}
 
                   {/* Vocals */}
+                  {analysis.has_vocals !== undefined && analysis.has_vocals !== null && (
                   <div className="card animate-in" style={{ padding: "20px 24px", animationDelay: "250ms" }}>
                     <p className="section-label" style={{ marginBottom: 12 }}>Vocals</p>
                     <div style={{
@@ -427,6 +455,7 @@ export default function AnalyzePage({ tracks, setTracks }) {
                       </span>
                     </div>
                   </div>
+                  )}
                 </div>
 
                 {/* Instruments */}
