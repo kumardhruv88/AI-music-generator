@@ -122,6 +122,8 @@ class Settings(BaseSettings):
     # Song search (keyless catalogues, tried in order)
     song_search_providers: str = "itunes,deezer"
     itunes_country: str = Field(default="IN", min_length=2, max_length=2)
+    # Full-length audio for covers, so users needn't find an MP3. Unofficial source: testing only.
+    full_song_provider: Literal["jiosaavn", "none"] = "none"
 
     # Uploads
     max_upload_mb: int = Field(default=50, ge=1, le=500)

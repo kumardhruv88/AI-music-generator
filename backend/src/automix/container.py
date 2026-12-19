@@ -20,6 +20,7 @@ from automix.analysis.service import AnalysisService
 from automix.analysis.tagger import AudioTagger
 from automix.beat.service import VoiceToBeatParams, VoiceToBeatService
 from automix.db import Database
+from automix.fullsong import JioSaavnFullSong
 from automix.jobs import JobService
 from automix.lyrics.service import LyricsService
 from automix.mixing.engine import MixParams, MixService
@@ -171,7 +172,9 @@ def build_services(
                  "deezer": DeezerSearch(transport=transport)}
     songs = SongSearchService(
         [available[n] for n in _csv(settings.song_search_providers) if n in available], metrics,
-        previews=PreviewFetcher(transport=transport))
+        previews=PreviewFetcher(transport=transport),
+        full_song=JioSaavnFullSong(transport=transport)
+        if settings.full_song_provider == "jiosaavn" else None)
 
     if separator is _DEFAULT:
         separator = build_separator(settings, transport)

@@ -172,9 +172,10 @@ class PreviewFetcher:
 class SongSearchService:
     def __init__(self, providers: list[SongSearchProvider], metrics: AIMetrics | None = None,
                  ttl_s: float = 3600, cache_size: int = 512,
-                 previews: PreviewFetcher | None = None):
+                 previews: PreviewFetcher | None = None, full_song=None):
         self.providers = providers
         self.previews = previews or PreviewFetcher()
+        self.full_song = full_song  # automix.fullsong provider, or None when disabled
         self.metrics = metrics or AIMetrics()
         self.ttl_s, self.cache_size = ttl_s, cache_size
         self._cache: OrderedDict[str, tuple[float, list[SongResult]]] = OrderedDict()

@@ -26,7 +26,7 @@ def test_health_reports_capabilities(client):
     assert body["capabilities"] == {
         "lyrics": True, "music": True, "prompt_guard": False, "analysis": True, "tagging": False,
         "mix": True, "voice_to_beat": True, "style_transfer": True, "remix": True,
-        "recognition": False, "voice_studio": False}
+        "recognition": False, "full_song": False, "voice_studio": False}
 
 
 def test_request_id_is_echoed_or_minted(client):
