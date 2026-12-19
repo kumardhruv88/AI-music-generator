@@ -14,7 +14,10 @@ import {
   MessageSquare,
   RefreshCw,
   LogOut,
-  Headphones
+  Headphones,
+  UserRound,
+  Disc3,
+  Feather,
 } from "lucide-react";
 
 import { api } from "./api";
@@ -32,6 +35,11 @@ import StyleTransferPage from "./pages/StyleTransferPage";
 import LyricsPage from "./pages/LyricsPage";
 import RemixPage from "./pages/RemixPage";
 
+// Voice Studio
+import MyVoicePage from "./pages/MyVoicePage";
+import CoverStudioPage from "./pages/CoverStudioPage";
+import SingMySongPage from "./pages/SingMySongPage";
+
 const CORE_NAV = [
   { id: "dashboard", label: "Dashboard",   Icon: LayoutDashboard, desc: "Studio Control Center" },
   { id: "upload",    label: "Uploads",     Icon: UploadCloud,     desc: "Audio track library" },
@@ -46,6 +54,12 @@ const TIER4_NAV = [
   { id: "style-transfer", label: "Style Transfer", Icon: Flame,         desc: "Signature producer style" },
   { id: "lyrics",         label: "AI Lyrics",     Icon: MessageSquare,   desc: "Rhythm-aligned verses" },
   { id: "remix",          label: "Remix Engine",  Icon: RefreshCw,       desc: "Deconstruct & rebuild" },
+];
+
+const VOICE_NAV = [
+  { id: "my-voice",     label: "My Voice",     Icon: UserRound, desc: "Clone your singing voice" },
+  { id: "cover-studio", label: "Cover Studio", Icon: Disc3,     desc: "Any song, in your voice" },
+  { id: "sing-my-song", label: "Sing My Song", Icon: Feather,   desc: "A new song, sung by you" },
 ];
 
 export default function App() {
@@ -193,6 +207,33 @@ export default function App() {
               </div>
             </button>
           ))}
+
+          <div className="nav-separator" />
+
+          {/* Voice Studio Navigation */}
+          <p className="nav-section-label">Voice Studio</p>
+          {VOICE_NAV.map(({ id, label, Icon, desc }) => (
+            <button
+              key={id}
+              className={`nav-item ${page === id ? "active" : ""}`}
+              onClick={() => {
+                setPage(id);
+                setSidebarOpen(false);
+              }}
+            >
+              <Icon size={16} strokeWidth={page === id ? 2.5 : 2} color="var(--accent-primary)" />
+              <div style={{ flex: 1, textAlign: "left" }}>
+                <span style={{ display: "block" }}>{label}</span>
+                <span style={{
+                  fontSize: "0.68rem",
+                  color: "var(--text-dim)",
+                  display: page === id ? "block" : "none",
+                }}>
+                  {desc}
+                </span>
+              </div>
+            </button>
+          ))}
         </nav>
 
         {/* Footer */}
@@ -266,6 +307,13 @@ export default function App() {
         {page === "remix" && (
           <RemixPage tracks={tracks} />
         )}
+
+        {/* Voice Studio Pages */}
+        {page === "my-voice" && <MyVoicePage />}
+        {page === "cover-studio" && (
+          <CoverStudioPage tracks={tracks} setTracks={setTracks} setPage={setPage} />
+        )}
+        {page === "sing-my-song" && <SingMySongPage setPage={setPage} />}
       </main>
 
       {/* Mobile overlay */}
