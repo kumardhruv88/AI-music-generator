@@ -114,6 +114,15 @@ export const api = {
   },
 
   /**
+   * Voice-to-beat: a hummed melody or beatboxed groove (an uploaded file id) becomes a beat.
+   * @param {{file_id, instrument, genre, bpm, mode?: "ai"|"sketch", input_type?: "auto"|"melodic"|"percussive"}} params
+   * @returns {Promise<{output_url, midi_url, title, duration, bpm, key, input_type, mode, notes, hits, warnings}>}
+   */
+  voiceToBeat(params, onProgress) {
+    return api.runJob("voice_to_beat", params, { onProgress });
+  },
+
+  /**
    * Upload an audio file.
    * @param {File} file
    * @returns {Promise<{file_id, filename, duration, message}>}
