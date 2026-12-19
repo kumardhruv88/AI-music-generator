@@ -25,6 +25,7 @@ from automix.music.router import MusicRouter
 from automix.music.schemas import GenerateParams, SongParams
 from automix.music.service import MusicService
 from automix.settings import Settings
+from automix.songs import DeezerSearch, ITunesSearch, SongSearchService
 from automix.storage import FileService, LocalBlobStore
 from automix.voice.consent import GroqWhisperTranscriber, Transcriber
 from automix.voice.service import VoiceService, VoiceSettings
@@ -47,6 +48,7 @@ class Services:
     music: MusicService
     guard: PromptGuard | None = None
     voices: VoiceService | None = None
+    songs: SongSearchService | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -109,9 +111,18 @@ def build_services(
         consent_ttl_s=settings.consent_ttl_s, consent_min_ratio=settings.consent_min_ratio,
         ready_reference_s=settings.voice_ready_reference_s))
 
+    available = {"itunes": ITunesSearch(settings.itunes_country, transport=transport),
+                 "deezer": DeezerSearch(transport=transport)}
+    songs = SongSearchService(
+        [available[n] for n in _csv(settings.song_search_providers) if n in available], metrics)
+
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
     jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
 
     return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
-                    voices)
+                    voices, songs)
+
+
+def _csv(value: str) -> list[str]:
+    return [item.strip() for item in value.split(",") if item.strip()]
