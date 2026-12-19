@@ -1,0 +1,48 @@
+name: Export audio tagger (EfficientAT -> ONNX)
+
+# Builds the ONNX audio tagger used by the analysis engine on GitHub's runners (torch is only
+# needed here, never on the API server) and commits the artefacts to the repo.
+on:
+  push:
+    branches: [main]
+    paths: ["infra/models/export_efficientat.py", ".github/workflows/export-tagger.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: export-tagger
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    env:
+      EFFICIENTAT_COMMIT: a425fdce92572e602a1d5634799bd9f1f2efa806
+      OUT: backend/src/automix/analysis/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install export toolchain (CPU torch)
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.1 torchaudio==2.4.1
+          pip install onnx==1.16.2 onnxruntime==1.19.2 numpy==1.26.4
+      - name: Fetch EfficientAT
+        run: |
+          git clone https://github.com/fschmid56/EfficientAT /tmp/EfficientAT
+          git -C /tmp/EfficientAT checkout "$EFFICIENTAT_COMMIT"
+      - name: Export and verify
+        working-directory: /tmp/EfficientAT
+        run: python "$GITHUB_WORKSPACE/infra/models/export_efficientat.py" /tmp/EfficientAT "$GITHUB_WORKSPACE/$OUT" mn04_as,mn10_as
+      - name: Commit artefacts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$OUT"
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "chore(models): export EfficientAT taggers to ONNX" -m "Built by the export-tagger workflow from EfficientAT@${EFFICIENTAT_COMMIT}."
+          git pull --rebase origin main
+          git push origin HEAD:main
