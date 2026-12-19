@@ -1,8 +1,24 @@
-import { useState, useRef } from "react";
-import { Mic, MicOff, Music, ExternalLink, Search, Loader } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import { Mic, MicOff, Music, ExternalLink, Search, Loader, MonitorSpeaker } from "lucide-react";
 
-import { API_BASE as BACKEND_URL } from "../api";
-const RECORD_DURATION = 10000; // 10 seconds for better recognition
+import { apiFetch } from "../api";
+
+const RECORD_MS = 11000; // the server uses the best 10 s of it
+const QUIET_RMS = 0.006; // below this the mic barely heard anything
+
+// Call-style processing (echo cancellation, noise suppression, auto gain) is made for voices:
+// it erases music played by this device and treats songs as noise. Shazam needs the raw signal.
+const RAW_AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+
+function pickMime() {
+  if (typeof MediaRecorder === "undefined") return null;
+  for (const type of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]) {
+    if (MediaRecorder.isTypeSupported?.(type)) return type;
+  }
+  return "";
+}
+
+const canCaptureTab = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
 
 export default function ShazamPage() {
   const [listening, setListening] = useState(false);
@@ -11,10 +27,16 @@ export default function ShazamPage() {
   const [error, setError] = useState(null);
   const [status, setStatus] = useState("");
   const [timer, setTimer] = useState(0);
+  const [level, setLevel] = useState(0);
+  const [source, setSource] = useState("mic");
 
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
+  const meterRef = useRef(null);
+  const loudestRef = useRef(0);
+
+  useEffect(() => () => { stopTimer(); stopMeter(); mediaRecorderRef.current?.stream?.getTracks().forEach((t) => t.stop()); }, []);
 
   function startTimer() {
     setTimer(0);
@@ -28,46 +50,120 @@ export default function ShazamPage() {
     setTimer(0);
   }
 
-  async function startListening() {
-    setListening(true);
+  // Live input level, so a silent or muted recording is caught before blaming the song.
+  function startMeter(stream) {
+    loudestRef.current = 0;
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Float32Array(analyser.fftSize);
+      const tick = () => {
+        analyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        loudestRef.current = Math.max(loudestRef.current, rms);
+        setLevel(Math.min(1, rms * 8));
+        meterRef.current.raf = requestAnimationFrame(tick);
+      };
+      meterRef.current = { ctx, raf: requestAnimationFrame(tick) };
+    } catch {
+      meterRef.current = null;
+      loudestRef.current = 1; // no meter available: don't warn
+    }
+  }
+
+  function stopMeter() {
+    if (meterRef.current) {
+      cancelAnimationFrame(meterRef.current.raf);
+      meterRef.current.ctx.close().catch(() => {});
+      meterRef.current = null;
+    }
+    setLevel(0);
+  }
+
+  async function getStream(kind) {
+    if (kind === "tab") {
+      // Chrome / Edge: pick the tab playing the song and tick "Share tab audio".
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: RAW_AUDIO });
+      stream.getVideoTracks().forEach((t) => t.stop());
+      if (!stream.getAudioTracks().length) {
+        throw new Error("NO_TAB_AUDIO");
+      }
+      return new MediaStream(stream.getAudioTracks());
+    }
+    return navigator.mediaDevices.getUserMedia({ audio: { ...RAW_AUDIO, channelCount: 1 } });
+  }
+
+  async function startListening(kind = source) {
+    setSource(kind);
     setResult(null);
     setError(null);
-    setStatus("🎙 Listening...");
     chunksRef.current = [];
 
-    try {
-      var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      var recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = function(e) {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
-      };
-
-      recorder.onstop = async function() {
-        stream.getTracks().forEach(function(t) { t.stop(); });
-        stopTimer();
-        setListening(false);
-        setIdentifying(true);
-        setStatus("🔍 Identifying song...");
-        var blob = new Blob(chunksRef.current, { type: "audio/webm" });
-        await identify(blob);
-        setIdentifying(false);
-      };
-
-      recorder.start();
-      startTimer();
-
-      setTimeout(function() {
-        if (recorder.state === "recording") recorder.stop();
-      }, RECORD_DURATION);
-
-    } catch {
-      setError("Microphone access denied. Please allow mic permission in your browser.");
-      setListening(false);
-      setStatus("");
-      stopTimer();
+    const mime = pickMime();
+    if (mime === null || !navigator.mediaDevices?.getUserMedia) {
+      setError("This browser can't record audio. Try Chrome, Edge, Firefox or Safari.");
+      return;
     }
+
+    let stream;
+    try {
+      stream = await getStream(kind);
+    } catch (e) {
+      setError(e.message === "NO_TAB_AUDIO"
+        ? "No sound was shared. Pick the tab playing the song and switch on \"Share tab audio\"."
+        : kind === "tab"
+          ? "Tab sharing was cancelled."
+          : "Microphone access was blocked. Allow the microphone for this site in your browser settings.");
+      return;
+    }
+
+    let recorder;
+    try {
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      setError("This browser can't record audio here. Try Chrome or Edge.");
+      return;
+    }
+    mediaRecorderRef.current = recorder;
+    setListening(true);
+    setStatus(kind === "tab" ? "🎧 Listening to the tab..." : "🎙 Listening...");
+    startMeter(stream);
+
+    recorder.ondataavailable = function(e) {
+      if (e.data.size > 0) chunksRef.current.push(e.data);
+    };
+
+    recorder.onstop = async function() {
+      stream.getTracks().forEach(function(t) { t.stop(); });
+      stopTimer();
+      stopMeter();
+      setListening(false);
+      const type = recorder.mimeType || mime || "audio/webm";
+      const blob = new Blob(chunksRef.current, { type });
+      if (loudestRef.current < QUIET_RMS) {
+        setError(kind === "tab"
+          ? "The shared tab was silent. Make sure the song is playing in that tab, then try again."
+          : "The microphone barely heard anything. Turn the music up, bring the device closer, or use \"Listen to a browser tab\" if the song plays on this computer.");
+        setStatus("");
+        return;
+      }
+      setIdentifying(true);
+      setStatus("🔍 Identifying song...");
+      await identify(blob, type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm", kind);
+      setIdentifying(false);
+    };
+
+    recorder.start(250);
+    startTimer();
+
+    setTimeout(function() {
+      if (recorder.state === "recording") recorder.stop();
+    }, RECORD_MS);
   }
 
   function stopEarly() {
@@ -76,20 +172,16 @@ export default function ShazamPage() {
     }
   }
 
-  async function identify(blob) {
+  async function identify(blob, ext, kind) {
     try {
-      // Send audio directly to /recognize endpoint
       const formData = new FormData();
-      formData.append("file", blob, "audio.webm");
+      formData.append("file", blob, "audio." + ext);
 
-      const res = await fetch(BACKEND_URL + "/recognize", {
-        method: "POST",
-        body: formData,
-      });
+      const res = await apiFetch("/recognize", { method: "POST", body: formData });
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Failed to connect to recognition service. The server may be starting up - please try again in a moment.");
+        throw new Error(err.detail || "Couldn't reach the recognition service. The server may be waking up; try again in a moment.");
       }
 
       const data = await res.json();
@@ -109,14 +201,15 @@ export default function ShazamPage() {
         });
         setStatus("✅ Song identified!");
       } else if (data.status === "not_found") {
-        setError("No match found. The song may not be in the fingerprint database yet.");
+        setError("No match yet. Try again during the chorus, with the music a little louder"
+          + (canCaptureTab && kind !== "tab" ? ", or use \"Listen to a browser tab\" if it's playing on this computer." : "."));
         setStatus("");
       } else {
         setError(data.message || "Recognition failed. Please try again.");
         setStatus("");
       }
     } catch (e) {
-      setError("Recognition failed: " + e.message);
+      setError(e.message);
       setStatus("");
     }
   }
@@ -185,7 +278,7 @@ export default function ShazamPage() {
 
         {/* Main button */}
         <button
-          onClick={listening ? stopEarly : (identifying ? null : startListening)}
+          onClick={listening ? stopEarly : (identifying ? null : () => startListening("mic"))}
           disabled={identifying}
           style={{
             width: 120,
@@ -218,14 +311,17 @@ export default function ShazamPage() {
             <div style={{ width: 200, height: 4, borderRadius: 2, background: "rgba(255,255,255,0.06)", margin: "0 auto 10px", overflow: "hidden" }}>
               <div style={{
                 height: "100%",
-                width: ((timer / 10) * 100) + "%",
+                width: ((timer / (RECORD_MS / 1000)) * 100) + "%",
                 background: "var(--accent-gradient)",
                 borderRadius: 2,
                 transition: "width 1s linear",
               }} />
             </div>
+            <div aria-label="Input level" style={{ width: 200, height: 6, borderRadius: 3, background: "rgba(255,255,255,0.06)", margin: "0 auto 10px", overflow: "hidden" }}>
+              <div style={{ height: "100%", width: `${Math.round(level * 100)}%`, background: level > 0.05 ? "#22c55e" : "var(--text-dim)", transition: "width 0.08s linear" }} />
+            </div>
             <p style={{ fontSize: "0.78rem", color: "var(--text-dim)", fontFamily: "var(--font-mono)" }}>
-              {timer}s / 10s — tap mic to stop early
+              {timer}s / {RECORD_MS / 1000}s · tap to stop early
             </p>
           </div>
         : null
@@ -239,8 +335,14 @@ export default function ShazamPage() {
         }
         {!isActive && !status && !result && !error
           ? <p style={{ color: "var(--text-muted)", fontSize: "0.88rem" }}>
-              Hold your device near the speaker and tap the mic
+              Tap the mic and hold your device near the speaker
             </p>
+          : null
+        }
+        {!isActive && canCaptureTab
+          ? <button className="btn btn-ghost btn-sm" onClick={() => startListening("tab")} style={{ marginTop: 10 }}>
+              <MonitorSpeaker size={14} /> Song playing on this computer? Listen to a browser tab
+            </button>
           : null
         }
       </div>
@@ -252,7 +354,7 @@ export default function ShazamPage() {
               {error}
             </div>
             <button
-              onClick={startListening}
+              onClick={() => startListening(source)}
               style={{ padding: "10px 24px", borderRadius: 10, background: "rgba(255, 0, 48, 0.08)", border: "1px solid rgba(255, 0, 48, 0.22)", color: "var(--accent-secondary)", fontSize: "0.84rem", fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
             >
               <Search size={13} /> Try Again
@@ -348,9 +450,9 @@ export default function ShazamPage() {
       {/* Empty state */}
       {!result && !error && !isActive
         ? <div style={{ marginTop: 40, display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-            <span className="tag tag-sm">Dejavu Fingerprinting</span>
-            <span className="tag tag-sm">Local Database</span>
-            <span className="tag tag-sm">Results in ~3s</span>
+            <span className="tag tag-sm">Shazam catalogue</span>
+            <span className="tag tag-sm">Mic or browser tab</span>
+            <span className="tag tag-sm">Results in ~15 s</span>
           </div>
         : null
       }
