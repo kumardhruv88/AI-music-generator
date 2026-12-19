@@ -125,7 +125,7 @@ class LLMGateway:
             raise ProviderError(
                 "No LLM provider is configured. Set GROQ_API_KEY, GEMINI_API_KEY or "
                 "OPENROUTER_API_KEY in the backend environment.",
-                code="PROVIDER_NOT_CONFIGURED")
+                code="PROVIDER_NOT_CONFIGURED", status_code=503)
         if estimate_tokens(req.system + req.user) > req.max_input_tokens:
             raise InvalidParams("Input is too long for this operation.", code="INPUT_TOO_LONG")
 

@@ -40,7 +40,7 @@ class MusicRouter:
             raise ProviderError(
                 "No music provider is configured. Set FAL_KEY, REPLICATE_API_TOKEN or "
                 "AUTOMIX_ACESTEP_BASE_URL (or AUTOMIX_MUSIC_PROVIDERS=mock for local dev).",
-                code="PROVIDER_NOT_CONFIGURED")
+                code="PROVIDER_NOT_CONFIGURED", status_code=503)
         failures: list[str] = []
         for provider in self.providers:
             breaker = self._breakers[provider.name]
