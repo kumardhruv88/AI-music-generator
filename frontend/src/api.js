@@ -54,6 +54,35 @@ let capabilitiesPromise = null;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const MUSIC_SPACE = "https://victor-ace-step-jam.hf.space";
+
+/** Run the ACE-Step ZeroGPU Space from the browser (Gradio REST + SSE); resolves to a Blob. */
+async function browserSpaceGenerate({ prompt, lyrics, duration, inference_steps, guidance_scale }) {
+  const data = [prompt, (lyrics || "").trim() || "[Instrumental]", Number(duration) || 30,
+    inference_steps || 8, guidance_scale || 7.0, -1, "", 0.8];
+  const submit = await fetch(`${MUSIC_SPACE}/gradio_api/call/generate`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data }),
+  });
+  if (!submit.ok) throw new Error("The free GPU is busy. Please try again in a minute.");
+  const { event_id } = await submit.json();
+  const stream = await fetch(`${MUSIC_SPACE}/gradio_api/call/generate/${event_id}`);
+  const text = await stream.text(); // the stream closes once the result (or an error) is sent
+  let event = null;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:") && event === "complete") {
+      const out = JSON.parse(line.slice(5));
+      const url = Array.isArray(out) ? (typeof out[0] === "string" ? out[0] : out[0]?.url) : null;
+      if (!url) break;
+      return (await fetch(url)).blob();
+    } else if (line.startsWith("data:") && event === "error") {
+      throw new Error("Today's free GPU time is used up on this network. It resets daily; "
+        + "please try again later.");
+    }
+  }
+  throw new Error("Generation failed. Please try again.");
+}
+
 export const api = {
   /**
    * Write song lyrics from a prompt (LLM gateway with guardrails).
@@ -103,8 +132,27 @@ export const api = {
    * Prompt to music. Lyrics are optional (empty = instrumental).
    * @returns {Promise<{output_file_id, output_url, caption, lyrics, duration, bpm, key, seed, provider, model}>}
    */
-  generateMusic(params, onProgress) {
-    return api.runJob("generate", params, { onProgress });
+  async generateMusic(params, onProgress) {
+    try {
+      return await api.runJob("generate", params, { onProgress });
+    } catch (err) {
+      // The free GPU limits each IP address, and the server's shared IP runs out first. The
+      // same Space then runs from this browser on the visitor's own allowance.
+      if (!/hfspace|space error|quota|providers failed/i.test(err.message)) throw err;
+      onProgress?.({ status: "running", stage: "generating on the free GPU from your browser", progress: 0.2 });
+      const audio = await browserSpaceGenerate(params);
+      onProgress?.({ status: "running", stage: "saving", progress: 0.9 });
+      const name = `${(params.prompt || "beat").slice(0, 40).replace(/[^\w ]+/g, "").trim() || "beat"}.wav`;
+      const saved = await api.uploadFile(new File([audio], name, { type: audio.type || "audio/wav" }));
+      return {
+        output_file_id: saved.file_id,
+        output_url: `${API_BASE}/v1/files/${saved.file_id}/download`,
+        duration: saved.duration || params.duration,
+        model: "acestep-v15-xl-turbo",
+        provider: "hfspace-browser",
+        seed: -1,
+      };
+    }
   },
 
   /**
