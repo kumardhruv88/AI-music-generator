@@ -92,6 +92,12 @@ class Settings(BaseSettings):
     prompt_guard_threshold: float = Field(default=0.8, gt=0, lt=1)
     prompt_guard_fail_closed: bool = False
 
+    # Voice Studio (F10-F12)
+    asr_model: str = "whisper-large-v3-turbo"  # consent phrase check, on Groq
+    consent_ttl_s: float = Field(default=900, gt=0)
+    consent_min_ratio: float = Field(default=0.8, gt=0, le=1)
+    voice_ready_reference_s: float = Field(default=8.0, gt=0)
+
     # Uploads
     max_upload_mb: int = Field(default=50, ge=1, le=500)
     max_upload_duration_s: float = Field(default=900, gt=0)

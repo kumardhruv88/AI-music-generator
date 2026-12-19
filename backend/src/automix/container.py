@@ -26,6 +26,8 @@ from automix.music.schemas import GenerateParams, SongParams
 from automix.music.service import MusicService
 from automix.settings import Settings
 from automix.storage import FileService, LocalBlobStore
+from automix.voice.consent import GroqWhisperTranscriber, Transcriber
+from automix.voice.service import VoiceService, VoiceSettings
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +46,7 @@ class Services:
     router: MusicRouter
     music: MusicService
     guard: PromptGuard | None = None
+    voices: VoiceService | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -69,6 +72,7 @@ def build_services(
     music_providers: list[MusicProvider] | None = None,
     transport: httpx.BaseTransport | None = None,
     guard: PromptGuard | object | None = _DEFAULT,
+    transcriber: Transcriber | object | None = _DEFAULT,
 ) -> Services:
     db = Database(settings.database_url)
     files = FileService(db, LocalBlobStore(Path(settings.storage_dir)))
@@ -95,8 +99,19 @@ def build_services(
         audio_format=settings.music_audio_format, guard=guard,
     )
 
+    if transcriber is _DEFAULT:
+        transcriber = (
+            GroqWhisperTranscriber(settings.groq_api_key.get_secret_value(), settings.asr_model,
+                                   transport=transport)
+            if settings.groq_api_key else None
+        )
+    voices = VoiceService(db, files, transcriber, VoiceSettings(
+        consent_ttl_s=settings.consent_ttl_s, consent_min_ratio=settings.consent_min_ratio,
+        ready_reference_s=settings.voice_ready_reference_s))
+
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
     jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
 
-    return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard)
+    return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
+                    voices)
