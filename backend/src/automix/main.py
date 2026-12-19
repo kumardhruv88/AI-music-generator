@@ -15,7 +15,7 @@ from automix import __version__
 from automix.api.errors import install_error_handlers
 from automix.api.middleware import RequestIdMiddleware
 from automix.api.ratelimit import RateLimiter
-from automix.api.routes import compat, files, health, jobs, lyrics, metrics, voices
+from automix.api.routes import compat, files, health, jobs, lyrics, metrics, songs, voices
 from automix.container import Services, build_services
 from automix.logging_setup import configure_logging
 from automix.settings import Settings, get_settings
@@ -60,7 +60,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     )
     install_error_handlers(app)
 
-    for module in (health, lyrics, jobs, files, voices, compat, metrics):
+    for module in (health, lyrics, jobs, files, voices, songs, compat, metrics):
         app.include_router(module.router)
     return app
 
