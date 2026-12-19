@@ -64,6 +64,19 @@ class StoredFile(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class StemSet(Base):
+    """Cached source separation: one row per (source audio, section, model)."""
+
+    __tablename__ = "stem_sets"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    cache_key: Mapped[str] = mapped_column(String(64), unique=True)
+    source_sha256: Mapped[str] = mapped_column(String(64), index=True)
+    model: Mapped[str] = mapped_column(String(64))
+    provider: Mapped[str] = mapped_column(String(32))
+    stems: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)  # stem name -> file id
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class VoiceStatus:
     PENDING_CONSENT = "pending_consent"  # created; waiting for the spoken consent phrase
     COLLECTING = "collecting"  # consent verified; not enough clean voice for a reference yet
