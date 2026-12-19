@@ -1,0 +1,42 @@
+"""Build the configured music providers from settings."""
+
+from __future__ import annotations
+
+import logging
+
+import httpx
+
+from automix.music.providers import (
+    AceStepServerProvider,
+    FalAceStepProvider,
+    MockMusicProvider,
+    MusicProvider,
+    ReplicateAceStepProvider,
+)
+from automix.settings import Settings
+
+log = logging.getLogger(__name__)
+
+
+def build_music_providers(
+    settings: Settings, transport: httpx.BaseTransport | None = None
+) -> list[MusicProvider]:
+    timeout, poll = settings.music_timeout_seconds, settings.music_poll_seconds
+    available: dict[str, MusicProvider] = {}
+    if settings.fal_key:
+        available["fal"] = FalAceStepProvider(
+            settings.fal_key.get_secret_value(), settings.fal_model, timeout, poll, transport)
+    if settings.replicate_api_token:
+        available["replicate"] = ReplicateAceStepProvider(
+            settings.replicate_api_token.get_secret_value(), settings.replicate_version,
+            timeout, poll, transport)
+    if settings.acestep_base_url:
+        key = settings.acestep_api_key.get_secret_value() if settings.acestep_api_key else None
+        available["acestep"] = AceStepServerProvider(
+            settings.acestep_base_url, key, timeout, poll, transport)
+    if settings.env in {"local", "test"}:
+        available["mock"] = MockMusicProvider()
+    elif "mock" in settings.music_provider_list:
+        log.warning("music provider 'mock' ignored outside local/test environments")
+
+    return [available[n] for n in settings.music_provider_list if n in available]

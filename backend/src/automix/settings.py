@@ -60,14 +60,26 @@ class Settings(BaseSettings):
     ollama_base_url: str | None = None
     ollama_model: str = "qwen3:4b"
 
-    # Music generation
-    music_provider: Literal["acestep", "mock"] = "mock"
+    # Music generation (providers are tried in order; unconfigured ones are skipped).
+    # "mock" synthesises a test beat locally and is only honoured in local/test envs.
+    music_providers: str = "fal,replicate,acestep"
+    fal_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("AUTOMIX_FAL_KEY", "FAL_KEY")
+    )
+    fal_model: str = "fal-ai/ace-step-1.5"
+    replicate_api_token: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("AUTOMIX_REPLICATE_API_TOKEN", "REPLICATE_API_TOKEN"),
+    )
+    replicate_version: str = (
+        "fishaudio/ace-step-1.5:4469141c115f136a809884f6ccde7c9cd54f76e32f7621d137667cefa80f1fbe"
+    )
     acestep_base_url: str | None = None
     acestep_api_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_ACESTEP_API_KEY", "ACESTEP_API_KEY")
     )
-    acestep_timeout_seconds: float = 900.0
-    acestep_poll_seconds: float = 2.0
+    music_timeout_seconds: float = 900.0
+    music_poll_seconds: float = 2.0
     music_audio_format: Literal["wav", "mp3", "flac"] = "wav"
 
     # Abuse protection (per client IP, per hour)
@@ -81,6 +93,10 @@ class Settings(BaseSettings):
     @property
     def llm_provider_list(self) -> list[str]:
         return _split_csv(self.llm_providers)
+
+    @property
+    def music_provider_list(self) -> list[str]:
+        return _split_csv(self.music_providers)
 
 
 @lru_cache
