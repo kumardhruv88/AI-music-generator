@@ -24,6 +24,7 @@ from automix.api.routes import (
     lyrics,
     metrics,
     recognition,
+    renders,
     songs,
     voices,
 )
@@ -71,8 +72,8 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     )
     install_error_handlers(app)
 
-    for module in (health, lyrics, jobs, files, voices, songs, analysis, recognition,
-                   compat, metrics):
+    for module in (health, lyrics, jobs, files, voices, renders, songs, analysis,
+                   recognition, compat, metrics):
         app.include_router(module.router)
     return app
 

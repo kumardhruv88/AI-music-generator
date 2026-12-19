@@ -140,6 +140,16 @@ async def add_sample(voice_id: str, request: Request, file: UploadFile = File(..
                          "quality": report.to_dict()}, status_code=201)
 
 
+@router.get("/{voice_id}/insights")
+def voice_insights(voice_id: str, services: Services = Depends(get_services),
+                   client_id: str | None = ClientId) -> dict[str, Any]:
+    """Quality trend, the settings the agent prefers for this voice, and what to do next."""
+    assert services.agent is not None
+    profile = _voices(services).get(voice_id, client_id)
+    return services.agent.insights(
+        profile, ready_seconds=services.settings.voice_ready_reference_s)
+
+
 @router.get("/{voice_id}/reference")
 def reference_audio(voice_id: str, services: Services = Depends(get_services),
                     client_id: str | None = ClientId) -> FileResponse:
