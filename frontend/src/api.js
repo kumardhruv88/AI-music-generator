@@ -1,21 +1,14 @@
 /**
  * AutoMixAI API Client
  *
- * In production (Vercel), calls go to the HuggingFace Space backend.
- * In development, calls go to the local backend on port 8002.
- *
- * HF Space URL: Update HF_SPACE_URL after creating your HF Space.
+ * The backend URL comes from VITE_API_BASE_URL (see frontend/.env.example).
+ * Defaults to the local API during development.
+ * Contract: docs/05-api-contract.md
  */
 
-const HF_SPACE_URL = "https://bharatverse11-automixbackend.hf.space";
-const LOCAL_URL = "http://localhost:8002";
-
-// Auto-detect: use HF Space in production, local in dev
-export const API_BASE =
-  window.location.hostname === "localhost" ||
-  window.location.hostname === "127.0.0.1"
-    ? LOCAL_URL
-    : HF_SPACE_URL;
+export const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"
+).replace(/\/$/, "");
 
 export const api = {
   /**
