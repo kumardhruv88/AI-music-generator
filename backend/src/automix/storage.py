@@ -30,6 +30,7 @@ class BlobStore(Protocol):
     def put(self, key: str, data: bytes) -> None: ...
     def path(self, key: str) -> Path: ...
     def exists(self, key: str) -> bool: ...
+    def delete(self, key: str) -> None: ...
 
 
 class LocalBlobStore:
@@ -55,6 +56,9 @@ class LocalBlobStore:
 
     def exists(self, key: str) -> bool:
         return self._resolve(key).is_file()
+
+    def delete(self, key: str) -> None:
+        self._resolve(key).unlink(missing_ok=True)
 
 
 def clean_filename(name: str | None, limit: int = 120) -> str:
@@ -157,6 +161,16 @@ class FileService:
                 .limit(limit)
                 .all()
             )
+
+    def delete(self, file_id: str) -> None:
+        """Remove the record and its blob (used for privacy deletes and rejected takes)."""
+        with self.db.session() as s:
+            record = s.get(StoredFile, file_id)
+            if record is None:
+                return
+            key = record.storage_key
+            s.delete(record)
+        self.blobs.delete(key)
 
     def read_bytes(self, record: StoredFile) -> bytes:
         return self.blobs.path(record.storage_key).read_bytes()
