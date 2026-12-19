@@ -1,0 +1,15 @@
+{
+  "id": "dhruvkumar11/automix-tagger-features",
+  "title": "AutoMix tagger features",
+  "code_file": "extract_features.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": ["imsparsh/fma-free-music-archive-small-medium", "coherent17/openmic2018"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
