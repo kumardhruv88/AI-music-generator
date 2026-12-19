@@ -104,8 +104,9 @@ class StudioService:
     def __init__(self, db: Database, files: FileService, voices: VoiceService,
                  separation: SeparationService, agent: VoiceAgent, *,
                  output_url: Callable[[str], str], audio_format: str = "mp3",
-                 music: MusicService | None = None):
+                 music: MusicService | None = None, max_cover_s: float = MAX_COVER_S):
         self.db = db
+        self.max_cover_s = max_cover_s
         self.files = files
         self.voices = voices
         self.separation = separation
@@ -124,9 +125,13 @@ class StudioService:
             raise AppError("The section starts after the end of the song.",
                            code="INVALID_PARAMS", status_code=422)
         end = min(params.end_s or duration, duration) if duration else params.end_s
-        if end is not None and end - params.start_s > MAX_COVER_S:
-            raise AppError(f"Pick a section of at most {MAX_COVER_S / 60:.0f} minutes.",
-                           code="INVALID_PARAMS", status_code=422)
+        if end is None and not duration:
+            end = params.start_s + self.max_cover_s
+        if end is None or end - params.start_s > self.max_cover_s + 0.5:
+            limit = (f"{self.max_cover_s / 60:.0f} minutes" if self.max_cover_s >= 120
+                     else f"{self.max_cover_s:.0f} seconds")
+            raise AppError(f"Pick a section of at most {limit}.", code="INVALID_PARAMS",
+                           status_code=422)
 
     def _owned_file(self, file_id: str, client_id: str | None):
         record = self.files.get(file_id)

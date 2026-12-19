@@ -74,17 +74,18 @@ class Settings(BaseSettings):
     # "" disables one, leaving the on-server studio fallback.
     hf_restyle_space: str = "ACE-Music/ACE-Step"  # ACE-Step v1 Audio2Audio
     hf_separator_space: str = "r3gm/Audio_separator"  # vocal / instrumental split
+    hf_seedvc_space: str = "Plachta/Seed-VC"  # singing voice conversion (Voice Studio)
     fal_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_FAL_KEY", "FAL_KEY")
     )
     fal_model: str = "fal-ai/ace-step-1.5"
     # Stem separation for covers: "fal" (Demucs on fal.ai, uses FAL_KEY), "mock" (local/test
     # only) or "none".
-    separation_provider: Literal["fal", "mock", "none"] = "fal"
+    separation_provider: Literal["hfspace", "fal", "mock", "none"] = "hfspace"
     demucs_model: str = "htdemucs"
     # Voice conversion: our Seed-VC app on Modal (infra/modal/seed_vc_app.py), "mock" in
     # local/test, or "none".
-    voice_converter: Literal["modal", "mock", "none"] = "modal"
+    voice_converter: Literal["hfspace", "modal", "mock", "none"] = "hfspace"
     seedvc_url: str | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_SEEDVC_URL", "SEEDVC_URL"))
     agent_similarity_threshold: float = Field(default=0.6, ge=0, le=1)  # retry below this

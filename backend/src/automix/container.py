@@ -32,13 +32,19 @@ from automix.recognition import RapidShazam, RecognitionService, Recognizer
 from automix.restyle.remix import RemixParams, RemixService
 from automix.restyle.spaces import AceAudio2Audio, Restyler, SpaceVocalSplitter, VocalSplitter
 from automix.restyle.style_transfer import StyleTransferParams, StyleTransferService
-from automix.separation import FalDemucsSeparator, MockSeparator, SeparationService, Separator
+from automix.separation import (
+    FalDemucsSeparator,
+    HFSpaceSeparator,
+    MockSeparator,
+    SeparationService,
+    Separator,
+)
 from automix.settings import Settings
 from automix.songs import DeezerSearch, ITunesSearch, SongSearchService
 from automix.storage import FileService, LocalBlobStore
 from automix.voice.agent import VoiceAgent
 from automix.voice.consent import GroqWhisperTranscriber, Transcriber
-from automix.voice.conversion import MockConverter, ModalSeedVC, VoiceConverter
+from automix.voice.conversion import HFSpaceSeedVC, MockConverter, ModalSeedVC, VoiceConverter
 from automix.voice.service import VoiceService, VoiceSettings
 from automix.voice.studio import CoverParams, StudioService, VoiceSongParams
 
@@ -175,7 +181,9 @@ def build_services(
                        max_attempts=settings.agent_max_attempts)
     studio = StudioService(db, files, voices, separation, agent,
                            output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
-                           audio_format=settings.music_audio_format, music=music)
+                           audio_format=settings.music_audio_format, music=music,
+                           # the free GPU Space has a short per-call time limit
+                           max_cover_s=60.0 if isinstance(converter, HFSpaceSeedVC) else 300.0)
 
     if tagger is _DEFAULT:
         tagger = build_tagger(settings)
@@ -229,6 +237,10 @@ def build_services(
 
 def build_separator(settings: Settings,
                     transport: httpx.BaseTransport | None = None) -> Separator | None:
+    hf_ok = settings.hf_token is not None and settings.env != "test"
+    if settings.separation_provider == "hfspace" and hf_ok and settings.hf_separator_space:
+        return HFSpaceSeparator(settings.hf_token.get_secret_value(),
+                                settings.hf_separator_space, transport=transport)
     if settings.separation_provider == "fal" and settings.fal_key:
         return FalDemucsSeparator(settings.fal_key.get_secret_value(),
                                   demucs_model=settings.demucs_model, transport=transport)
@@ -241,6 +253,10 @@ def build_separator(settings: Settings,
 
 def build_converter(settings: Settings,
                     transport: httpx.BaseTransport | None = None) -> VoiceConverter | None:
+    hf_ok = settings.hf_token is not None and settings.env != "test"
+    if settings.voice_converter == "hfspace" and hf_ok and settings.hf_seedvc_space:
+        return HFSpaceSeedVC(settings.hf_token.get_secret_value(), settings.hf_seedvc_space,
+                             transport=transport)
     if settings.voice_converter == "modal" and settings.seedvc_url and settings.seedvc_token:
         return ModalSeedVC(settings.seedvc_url, settings.seedvc_token.get_secret_value(),
                            transport=transport)
