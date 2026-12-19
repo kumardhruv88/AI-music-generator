@@ -85,3 +85,19 @@ def test_too_short_and_unconfigured(make_client):
 def test_health_reports_recognition(make_client):
     caps = make_client(recognizers=[RapidShazam("k")]).get("/health").json()["capabilities"]
     assert caps["recognition"] and caps["analysis"] and caps["mix"]
+
+
+def test_clip_is_the_loudest_ten_seconds():
+    import numpy as np
+    import pytest
+
+    from automix.audio import io as aio
+    from automix.recognition import loudest_window
+
+    sr = 8000
+    quiet = np.zeros(3 * sr, np.float32)
+    music = 0.3 * np.sin(2 * np.pi * 440 * np.arange(10 * sr) / sr).astype(np.float32)
+    audio = aio.from_array(np.concatenate([quiet, music])[:, None], sr)
+    assert loudest_window(audio, 10.0) == pytest.approx(3.0, abs=0.25)
+    short = aio.from_array(music[: 5 * sr, None], sr)
+    assert loudest_window(short, 10.0) == 0.0

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 import httpx
+import numpy as np
 
 from automix.audio.io import decode, encode, resample, to_mono, trim
 from automix.errors import AppError
@@ -116,8 +117,24 @@ def prepare_clip(data: bytes, filename: str | None = None) -> bytes:
     if audio.duration < 2.0:
         raise AppError("That recording is too short. Let it listen for at least 3 seconds.",
                        code="INVALID_PARAMS", status_code=422)
-    clip = resample(to_mono(trim(audio, 0, CLIP_S)), 44100)
+    start = loudest_window(to_mono(audio), CLIP_S)
+    clip = resample(to_mono(trim(audio, start, start + CLIP_S)), 44100)
     return encode(clip, "mp3")
+
+
+def loudest_window(mono, seconds: float, step_s: float = 0.25) -> float:
+    """Start (s) of the loudest `seconds` of a recording: skips the silent lead-in before the
+    music reaches the mic, and taps or handling noise at the edges."""
+    if mono.duration <= seconds:
+        return 0.0
+    x = mono.samples[:, 0].astype(np.float64)
+    hop = max(1, int(step_s * mono.sr))
+    energy = np.add.reduceat(x * x, np.arange(0, len(x), hop))
+    width = round(seconds / step_s)
+    if len(energy) <= width:
+        return 0.0
+    sums = np.convolve(energy, np.ones(width), mode="valid")
+    return float(np.argmax(sums) * hop / mono.sr)
 
 
 class RecognitionService:
