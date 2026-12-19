@@ -1,5 +1,20 @@
 import { useState } from "react";
-import { Sparkles, MessageSquare, Copy, Download, RefreshCw, AlertCircle } from "lucide-react";
+import { Sparkles, MessageSquare, Copy, AlertCircle } from "lucide-react";
+import { api } from "../api";
+
+// The LLM writes better with descriptive labels than with internal option keys.
+const GENRE_LABELS = {
+  hiphop: "hip hop / trap",
+  pop: "modern pop / R&B",
+  dance: "dance / electronic",
+  ambient: "ambient / indie",
+};
+const MOOD_LABELS = {
+  chill: "chill, relatable",
+  dark: "dark, melancholic",
+  hype: "hype, energetic",
+  reflective: "reflective, storytelling",
+};
 
 export default function LyricsPage({ tracks }) {
   const [selectedTrack, setSelectedTrack] = useState("");
@@ -8,32 +23,35 @@ export default function LyricsPage({ tracks }) {
   const [subject, setSubject] = useState("");
   const [generating, setGenerating] = useState(false);
   const [lyrics, setLyrics] = useState("");
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState("");
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     setGenerating(true);
     setLyrics("");
-    setTimeout(() => {
+    setTitle("");
+    setError("");
+    const track = tracks.find((t) => t.file_id === selectedTrack);
+    try {
+      const result = await api.generateLyrics({
+        subject: subject.trim(),
+        prompt: subject.trim() ? "" : `a ${MOOD_LABELS[mood]} ${GENRE_LABELS[genre]} song`,
+        genre: GENRE_LABELS[genre],
+        mood: MOOD_LABELS[mood],
+        bpm: track?.bpm ? Math.min(220, Math.max(40, Math.round(track.bpm))) : undefined,
+      });
+      setTitle(result.title);
+      setLyrics(result.lyrics);
+    } catch (err) {
+      setError(err.message);
+    } finally {
       setGenerating(false);
-      // Mock lyrics based on selected parameters
-      if (genre === "hiphop" || genre === "trap") {
-        setLyrics(
-          `[Intro]\nYeah, uh-huh\nScanning through the grid, looking at the time\nAutoMix running, keeping up the rhyme...\n\n[Verse 1]\nDeep in the studio, bassline heavy\nKnocks in the background, fingers on the fader steady\nNeon red scanning lines mapping out the sound\nGot the system loaded up, bass shakes the ground\nStarted with a whisper, now we make it shout\nNeural network flow, that's what it's all about\nNo delay, no buffer, running at the peak\nEvery transient hitting, hear the monitors speak...\n\n[Chorus]\nBuild your dreams, write them on the wave\nEvery beat we generate, a record that we save\nAutoMix AI, flying through the sky\nKeep the tempo locked, never let the fire die...`
-        );
-      } else if (genre === "pop" || genre === "dance") {
-        setLyrics(
-          `[Verse 1]\nFlickering lights in the pitch black room\nWaiting for the kick drum, waiting for the boom\nHeartbeat pacing to the speed of the track\nWe go forward, never looking back...\n\n[Pre-Chorus]\nI feel the frequencies alignment\nBreaking out of the confinement\nLet the soundwaves take control\nDeep inside your soul...\n\n[Chorus]\nBuild your dreams, write them on the wave\nEvery beat we generate, a record that we save\nAutoMix AI, flying through the sky\nKeep the tempo locked, never let the fire die...`
-        );
-      } else {
-        setLyrics(
-          `[Intro]\n(Acoustic synth echoes)\n\n[Stanza 1]\nFloating in the cosmic dust, looking for a sign\nEvery single frequency slowly aligns\nSilent calculations in the background screen\nThe most beautiful melody that I've ever seen...\n\n[Chorus]\nBuild your dreams, write them on the wave\nEvery beat we generate, a record that we save\nAutoMix AI, flying through the sky\nKeep the tempo locked, never let the fire die...`
-        );
-      }
-    }, 4000);
+    }
   };
 
   const handleCopy = () => {
     if (!lyrics) return;
-    navigator.clipboard.writeText(lyrics);
+    navigator.clipboard.writeText(title ? `${title}\n\n${lyrics}` : lyrics);
     alert("Lyrics copied to clipboard!");
   };
 
@@ -181,7 +199,7 @@ export default function LyricsPage({ tracks }) {
         {/* Right card: lyrics output */}
         <div className="card" style={{ padding: 24, minHeight: 400, display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-            <h3 style={{ fontSize: "1.05rem", fontWeight: 700 }}>Generated Song Script</h3>
+            <h3 style={{ fontSize: "1.05rem", fontWeight: 700 }}>{title || "Generated Song Script"}</h3>
             {lyrics && (
               <div style={{ display: "flex", gap: 8 }}>
                 <button className="btn btn-secondary btn-sm" onClick={handleCopy} style={{ padding: "6px 10px" }}>
@@ -196,6 +214,14 @@ export default function LyricsPage({ tracks }) {
               <div className="spinner spinner-lg" style={{ margin: "0 auto 16px" }} />
               <p style={{ fontSize: "0.88rem", fontWeight: 600 }}>Synthesizing Textures...</p>
               <p style={{ fontSize: "0.75rem", color: "var(--text-dim)", marginTop: 4 }}>Writing verses matching rhyming constraints and rhythmic subdivisions.</p>
+            </div>
+          ) : error ? (
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>
+              <AlertCircle size={32} color="var(--accent-secondary)" style={{ marginBottom: 12 }} />
+              <p style={{ fontSize: "0.88rem" }}>Could not write lyrics</p>
+              <p style={{ fontSize: "0.75rem", color: "var(--text-dim)", marginTop: 4, textAlign: "center", maxWidth: 320 }}>
+                {error}
+              </p>
             </div>
           ) : lyrics ? (
             <div
