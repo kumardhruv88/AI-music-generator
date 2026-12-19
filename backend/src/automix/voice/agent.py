@@ -20,10 +20,11 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
+from sqlalchemy import select
 
 from automix.db import Database
-from automix.errors import AppError
-from automix.models import VoiceProfile
+from automix.errors import AppError, NotFound
+from automix.models import Render, RenderFeedback, VoiceProfile
 from automix.voice.conversion import ConversionResult, ConversionSettings, VoiceConverter
 
 ProgressFn = Callable[[float, str], None]
@@ -70,8 +71,9 @@ class Policy:
 
     def update(self, arm: str, reward: float, weight: float) -> None:
         reward = float(np.clip(reward, 0.0, 1.0))
-        self.wins[arm] = self.wins.get(arm, 0.0) + weight * reward
-        self.losses[arm] = self.losses.get(arm, 0.0) + weight * (1.0 - reward)
+        # a negative weight withdraws earlier evidence (a re-rating); never below zero
+        self.wins[arm] = max(0.0, self.wins.get(arm, 0.0) + weight * reward)
+        self.losses[arm] = max(0.0, self.losses.get(arm, 0.0) + weight * (1.0 - reward))
 
     def beta(self, arm: str, prior: Policy | None = None) -> tuple[float, float]:
         a = 1.0 + self.wins.get(arm, 0.0) + (prior.wins.get(arm, 0.0) if prior else 0.0)
@@ -190,3 +192,96 @@ class VoiceAgent:
         assert best is not None
         best.attempts = attempts
         return best
+
+    # ── feedback and insights ───────────────────────────────────────────────
+    def feedback(self, render_id: str, client_id: str | None, rating: int,
+                 tags: list[str]) -> dict[str, Any]:
+        """A 1-5 rating of a render: stored, and learnt by the arm that made it (w = 0.7).
+        Re-rating replaces the earlier rating's evidence rather than adding to it."""
+        with self.db.session() as s:
+            render = s.get(Render, render_id)
+            profile = s.get(VoiceProfile, render.profile_id) if render else None
+            if render is None or profile is None or profile.client_id != client_id:
+                raise NotFound("Render not found.", code="RENDER_NOT_FOUND")
+            previous = s.scalars(select(RenderFeedback)
+                                 .where(RenderFeedback.render_id == render_id)).first()
+            old_rating = previous.rating if previous else None
+            if previous:
+                previous.rating, previous.tags = rating, tags
+            else:
+                s.add(RenderFeedback(render_id=render_id, rating=rating, tags=tags))
+            arm, profile_id = render.arm, render.profile_id
+        if old_rating is not None:  # take the old rating's evidence back out
+            self.learn(profile_id, arm, rating_reward(old_rating), -RATING_WEIGHT)
+        self.learn(profile_id, arm, rating_reward(rating), RATING_WEIGHT)
+        policy, prior = self.policy(profile_id), self.prior(exclude=profile_id)
+        return {"render_id": render_id, "rating": rating, "tags": tags, "arm": arm,
+                "arm_score": round(policy.mean(arm, prior), 3),
+                "best_arm": policy.best(prior)}
+
+    def insights(self, profile: VoiceProfile, *, ready_seconds: float = 8.0
+                 ) -> dict[str, Any]:
+        """What the agent has learnt for one voice, and what would make it better."""
+        with self.db.session() as s:
+            renders = list(s.scalars(select(Render).where(Render.profile_id == profile.id)
+                                     .order_by(Render.created_at)))
+            ids = [r.id for r in renders]
+            feedback = {f.render_id: f for f in s.scalars(
+                select(RenderFeedback).where(RenderFeedback.render_id.in_(ids)))} if ids else {}
+        policy = Policy.from_json(profile.policy)
+        prior = self.prior(exclude=profile.id)
+        ratings = [feedback[r.id].rating for r in renders if r.id in feedback]
+        sims = [r.similarity for r in renders if r.similarity is not None]
+        recent = ratings[-5:]
+        trend = None
+        if len(ratings) >= 4:
+            half = len(ratings) // 2
+            trend = round(float(np.mean(ratings[half:]) - np.mean(ratings[:half])), 2)
+        tags: dict[str, int] = {}
+        for f in feedback.values():
+            for t in f.tags:
+                tags[t] = tags.get(t, 0) + 1
+
+        suggestions = []
+        seconds = profile.reference_seconds or 0.0
+        if seconds < ready_seconds:
+            suggestions.append(f"Record about {ready_seconds - seconds:.0f} more seconds of "
+                               "clean singing to unlock covers.")
+        elif seconds < 20:
+            suggestions.append("Add a couple more takes (20 s or more in total) so the clone "
+                               "captures more of your range.")
+        if recent and float(np.mean(recent)) < 3:
+            suggestions.append("Recent renders are rated low: re-record in a quiet room, close "
+                               "to the mic, singing rather than speaking.")
+        if tags.get("robotic", 0) >= 2:
+            suggestions.append("Several renders sound robotic: the agent is moving to more "
+                               "detailed settings; longer, cleaner takes help too.")
+        if tags.get("wrong-key", 0) >= 2:
+            suggestions.append("Some renders were in the wrong key: try a fixed octave shift "
+                               "instead of auto in the Cover Studio.")
+        if not renders:
+            suggestions.append("Make your first cover or song: each rating teaches the agent "
+                               "which settings suit your voice.")
+
+        return {
+            "voice_id": profile.id,
+            "renders": len(renders),
+            "rated": len(ratings),
+            "average_rating": round(float(np.mean(ratings)), 2) if ratings else None,
+            "rating_trend": trend,
+            "average_similarity": round(float(np.mean(sims)), 3) if sims else None,
+            "best_arm": policy.best(prior),
+            "arms": [{"arm": arm, "score": round(policy.mean(arm, prior), 3),
+                      "evidence": round(policy.wins.get(arm, 0.0)
+                                        + policy.losses.get(arm, 0.0), 2),
+                      "settings": {"diffusion_steps": cfg.diffusion_steps,
+                                   "cfg_rate": cfg.cfg_rate}}
+                     for arm, cfg in ARMS.items()],
+            "history": [{"render_id": r.id, "kind": r.kind, "arm": r.arm,
+                         "similarity": r.similarity,
+                         "rating": feedback[r.id].rating if r.id in feedback else None,
+                         "created_at": r.created_at.isoformat()} for r in renders[-20:]],
+            "tags": tags,
+            "reference_seconds": round(seconds, 1),
+            "suggestions": suggestions,
+        }
