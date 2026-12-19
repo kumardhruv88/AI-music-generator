@@ -3,17 +3,17 @@ import { Sparkles, Sliders, Music, Download, Play, Pause, Flame } from "lucide-r
 
 export default function StyleTransferPage({ tracks }) {
   const [selectedTrack, setSelectedTrack] = useState("");
-  const [style, setStyle] = useState("metro");
+  const [style, setStyle] = useState("dark-trap");
   const [intensity, setIntensity] = useState(70);
   const [processing, setProcessing] = useState(false);
   const [result, setResult] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
 
   const producerStyles = [
-    { id: "metro", name: "Metro Boomin", desc: "Dark trap, heavy 808s, haunting piano riffs, signature tag.", tag: "If Young Metro don't trust you..." },
-    { id: "kanye", name: "Kanye West", desc: "Soul-sampled chops, aggressive synth drums, grandiose orchestral chords.", tag: "Chop up the soul, fresh synth pads" },
-    { id: "daft", name: "Daft Punk", desc: "Retro talkbox vocoders, pumping sidechain compression, 70s disco basslines.", tag: "Harder, Better, Faster, Stronger" },
-    { id: "zimmer", name: "Hans Zimmer", desc: "Epic cinematic orchestration, soaring brass, pulsing sub bass hits.", tag: "Interstellar orchestral strings & brass" },
+    { id: "dark-trap", name: "Dark Trap", desc: "Heavy 808s, haunting piano riffs, sparse rolling hi-hats.", tag: "Minor-key menace at 140 BPM" },
+    { id: "soul-hiphop", name: "Soul-Sample Hip-Hop", desc: "Soul-sampled chops, punchy drums, grandiose orchestral chords.", tag: "Chopped soul loops, fresh synth pads" },
+    { id: "french-house", name: "French House", desc: "Retro talkbox vocoders, pumping sidechain compression, 70s disco basslines.", tag: "Filtered disco loops, four on the floor" },
+    { id: "epic-cinematic", name: "Epic Cinematic", desc: "Epic orchestration, soaring brass, pulsing sub bass hits.", tag: "Trailer-scale strings & brass" },
   ];
 
   const handleApply = () => {
