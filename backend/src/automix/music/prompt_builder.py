@@ -18,6 +18,7 @@ from automix.ai.guardrails import (
     sanitize_text,
     wrap_untrusted,
 )
+from automix.ai.prompt_guard import PromptGuard
 from automix.errors import AppError
 from automix.lyrics.formatting import parse_lyrics
 from automix.music.schemas import AudioFormat, GenerateParams, MusicRequest
@@ -123,10 +124,15 @@ def build_music_request(
     *,
     gateway: LLMGateway | None,
     audio_format: AudioFormat = "wav",
+    guard: PromptGuard | None = None,
 ) -> MusicRequest:
     prompt = sanitize_text(params.prompt, 500)
     lyrics_in = sanitize_text(params.lyrics, 4000)
     check_input(prompt, allow_voice_reference=False)
+    if guard is not None:
+        # Only the prompt can reach an LLM (caption enhancement); lyrics go straight to the
+        # music model, so classifying them would add latency and false positives for nothing.
+        guard.check(prompt)
     if lyrics_in:
         check_input(lyrics_in)
 

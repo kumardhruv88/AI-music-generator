@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable
 
 from automix.ai.gateway import LLMGateway
+from automix.ai.prompt_guard import PromptGuard
 from automix.jobs import JobContext
 from automix.lyrics.schemas import LyricsRequest
 from automix.lyrics.service import LyricsService
@@ -29,6 +30,7 @@ class MusicService:
         lyrics: LyricsService | None,
         output_url: Callable[[str], str],
         audio_format: AudioFormat = "wav",
+        guard: PromptGuard | None = None,
     ):
         self.router = router
         self.files = files
@@ -36,6 +38,7 @@ class MusicService:
         self.lyrics = lyrics
         self.output_url = output_url
         self.audio_format = audio_format
+        self.guard = guard
 
     def generate(self, params: GenerateParams, ctx: JobContext, *, progress_offset: float = 0.0,
                  title: str | None = None) -> GenerateResult:
@@ -46,7 +49,7 @@ class MusicService:
 
         progress(0.02, "preparing prompt")
         request = build_music_request(params, gateway=self.gateway,
-                                      audio_format=self.audio_format)
+                                      audio_format=self.audio_format, guard=self.guard)
         progress(0.1, "submitting")
         result = self.router.generate(request, progress)
         progress(0.95, "saving")

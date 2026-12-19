@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from automix.ai.gateway import LLMGateway, LLMRequest
 from automix.ai.guardrails import check_input, sanitize_text
+from automix.ai.prompt_guard import PromptGuard
 from automix.lyrics.formatting import ParsedLyrics, fit_length, parse_lyrics, validate
 from automix.lyrics.prompts import SYSTEM_PROMPT, build_user_prompt
 from automix.lyrics.schemas import LyricsRequest, LyricsResponse, LyricsSection
@@ -27,11 +28,14 @@ def sanitize_request(req: LyricsRequest) -> LyricsRequest:
 
 
 class LyricsService:
-    def __init__(self, gateway: LLMGateway):
+    def __init__(self, gateway: LLMGateway, guard: PromptGuard | None = None):
         self.gateway = gateway
+        self.guard = guard
 
     def generate(self, req: LyricsRequest) -> LyricsResponse:
-        req = sanitize_request(req)
+        req = sanitize_request(req)  # layer 1: sanitise + pattern rules
+        if self.guard is not None:  # layer 2: ML classifier on the free-text fields
+            self.guard.check("\n".join(t for t in (req.prompt, req.subject, req.title) if t))
 
         def parse(text: str) -> ParsedLyrics:
             parsed = parse_lyrics(text, fallback_title=req.title or "Untitled")
