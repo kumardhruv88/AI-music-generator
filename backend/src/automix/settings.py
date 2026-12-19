@@ -75,6 +75,13 @@ class Settings(BaseSettings):
     # only) or "none".
     separation_provider: Literal["fal", "mock", "none"] = "fal"
     demucs_model: str = "htdemucs"
+    # Voice conversion: our Seed-VC app on Modal (infra/modal/seed_vc_app.py), "mock" in
+    # local/test, or "none".
+    voice_converter: Literal["modal", "mock", "none"] = "modal"
+    seedvc_url: str | None = Field(
+        default=None, validation_alias=AliasChoices("AUTOMIX_SEEDVC_URL", "SEEDVC_URL"))
+    seedvc_token: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("AUTOMIX_SEEDVC_TOKEN", "SEEDVC_TOKEN"))
     replicate_api_token: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("AUTOMIX_REPLICATE_API_TOKEN", "REPLICATE_API_TOKEN"),

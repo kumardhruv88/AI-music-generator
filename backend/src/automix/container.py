@@ -29,6 +29,7 @@ from automix.settings import Settings
 from automix.songs import DeezerSearch, ITunesSearch, SongSearchService
 from automix.storage import FileService, LocalBlobStore
 from automix.voice.consent import GroqWhisperTranscriber, Transcriber
+from automix.voice.conversion import MockConverter, ModalSeedVC, VoiceConverter
 from automix.voice.service import VoiceService, VoiceSettings
 
 log = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ class Services:
     voices: VoiceService | None = None
     songs: SongSearchService | None = None
     separation: SeparationService | None = None
+    converter: VoiceConverter | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -78,6 +80,7 @@ def build_services(
     guard: PromptGuard | object | None = _DEFAULT,
     transcriber: Transcriber | object | None = _DEFAULT,
     separator: Separator | object | None = _DEFAULT,
+    converter: VoiceConverter | object | None = _DEFAULT,
 ) -> Services:
     db = Database(settings.database_url)
     files = FileService(db, LocalBlobStore(Path(settings.storage_dir)))
@@ -122,13 +125,15 @@ def build_services(
     if separator is _DEFAULT:
         separator = build_separator(settings, transport)
     separation = SeparationService(db, files, separator)
+    if converter is _DEFAULT:
+        converter = build_converter(settings, transport)
 
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
     jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
 
     return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
-                    voices, songs, separation)
+                    voices, songs, separation, converter)
 
 
 def build_separator(settings: Settings,
@@ -140,6 +145,18 @@ def build_separator(settings: Settings,
         if settings.env in {"local", "test"}:
             return MockSeparator()
         log.warning("separation provider 'mock' ignored outside local/test environments")
+    return None
+
+
+def build_converter(settings: Settings,
+                    transport: httpx.BaseTransport | None = None) -> VoiceConverter | None:
+    if settings.voice_converter == "modal" and settings.seedvc_url and settings.seedvc_token:
+        return ModalSeedVC(settings.seedvc_url, settings.seedvc_token.get_secret_value(),
+                           transport=transport)
+    if settings.voice_converter == "mock":
+        if settings.env in {"local", "test"}:
+            return MockConverter()
+        log.warning("voice converter 'mock' ignored outside local/test environments")
     return None
 
 
