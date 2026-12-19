@@ -86,6 +86,12 @@ class Settings(BaseSettings):
     music_poll_seconds: float = 2.0
     music_audio_format: Literal["wav", "mp3", "flac"] = "wav"
 
+    # Layer-2 prompt-injection classifier (Llama Prompt Guard 2 on Groq; needs GROQ_API_KEY)
+    prompt_guard_enabled: bool = True
+    prompt_guard_model: str = "meta-llama/llama-prompt-guard-2-86m"
+    prompt_guard_threshold: float = Field(default=0.8, gt=0, lt=1)
+    prompt_guard_fail_closed: bool = False
+
     # Abuse protection (per client IP, per hour)
     rate_limit_lyrics_per_hour: int = 60
     rate_limit_generate_per_hour: int = 20
