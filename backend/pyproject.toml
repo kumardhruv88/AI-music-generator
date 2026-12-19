@@ -17,6 +17,8 @@ dependencies = [
     "python-multipart>=0.0.9",
     "numpy>=1.26",
     "soundfile>=0.12",
+    "scipy>=1.11",
+    "pyloudnorm>=0.1.1",
 ]
 
 [project.optional-dependencies]
