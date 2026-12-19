@@ -1,68 +1,79 @@
-﻿# â”€â”€ Python â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+﻿# ── Python ──────────────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
-*.pyo
-*.pyd
 *.egg-info/
-dist/
 build/
 .eggs/
-*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# â”€â”€ Virtual environments â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# ── Virtual environments ────────────────────────────────────────────────
 venv/
-venv311/
+venv*/
 .venv/
 env/
-ENV/
 
-# â”€â”€ Jupyter â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# ── Jupyter ─────────────────────────────────────────────────────────────
 .ipynb_checkpoints/
 
-# â”€â”€ Trained model weights (large binary files) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-backend/app/storage/models/*.h5
-backend/app/storage/models/*.keras
-backend/app/storage/models/*.pt
-backend/app/storage/models/*.pth
+# ── Model weights & audio (never commit; see docs/06 §6) ────────────────
+*.h5
+*.keras
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+models_cache/
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+*.aac
+*.webm
+!backend/tests/fixtures/audio/*.wav
 
-# â”€â”€ Processed numpy data (large) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-backend/data/processed/*.npy
-backend/data/labels/*.npy
-
-# â”€â”€ User uploads & generated outputs (runtime files) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-backend/app/storage/uploads/*
-backend/app/storage/outputs/*
-!backend/app/storage/uploads/.gitkeep
-!backend/app/storage/outputs/.gitkeep
-
-# â”€â”€ Raw datasets (too large for git) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# ── Runtime data ────────────────────────────────────────────────────────
+storage/
+uploads/
+outputs/
+*.db
+*.sqlite3
 Datasets/
 
-# â”€â”€ Node / Frontend â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# ── Node / Frontend ─────────────────────────────────────────────────────
 node_modules/
-frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
 
-# â”€â”€ Environment variables â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# ── Environment variables (secrets) ─────────────────────────────────────
 .env
 .env.*
 !.env.example
 
-# â”€â”€ IDE & OS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# ── IDE & OS ────────────────────────────────────────────────────────────
 .vscode/
 .idea/
 *.swp
-*.swo
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# â”€â”€ Logs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# ── Logs ────────────────────────────────────────────────────────────────
 *.log
 logs/
-*.md
-*.txt
+
+# ── Local scratch notes from the legacy project (not product docs) ──────
+/COMPLETION_SUMMARY.md
+/COMBINED_TRAINING_*.md
+/CONTEXT.md
+/INTEGRATION_GUIDE.md
+/MEDLEYDB_*.md
+/QUICK_REFERENCE.md
+/START_HERE.md
+/prompt.txt
