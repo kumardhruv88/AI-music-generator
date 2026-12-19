@@ -25,6 +25,8 @@ services:
         value: "1"
       - key: AUTOMIX_PUBLIC_BASE_URL
         sync: false   # e.g. https://automix-api.onrender.com
+      - key: AUTOMIX_CORS_ORIGINS
+        sync: false   # your Vercel URL(s), comma-separated, e.g. https://automix.vercel.app
       - key: AUTOMIX_DATABASE_URL
         sync: false   # Neon: postgresql+psycopg://...  (optional; SQLite if unset)
       - key: AUTOMIX_METRICS_TOKEN
@@ -36,4 +38,11 @@ services:
       - key: FAL_KEY
         sync: false
       - key: REPLICATE_API_TOKEN
+        sync: false
+      # Voice Studio engines (covers / songs in your voice)
+      - key: AUTOMIX_SEPARATION_PROVIDER
+        value: fal    # Demucs on fal, uses FAL_KEY
+      - key: SEEDVC_URL
+        sync: false   # printed by the Modal deploy (infra/modal/README.md)
+      - key: SEEDVC_TOKEN
         sync: false
