@@ -1471,3 +1471,83 @@ input[type="range"] { accent-color: var(--accent-primary); }
   border-radius: var(--radius-lg);
   padding: var(--space-5);
 }
+
+/* ── Hero navbar: mobile menu ─────────────────────────────────────────── */
+.hero-navbar-toggle,
+.hero-mobile-menu { display: none; }
+
+@media (max-width: 768px) {
+  .hero-navbar { padding: 0 20px; height: 64px; }
+  .hero-navbar-brand { font-size: 0.95rem; letter-spacing: 0.14em; }
+  .hero-navbar-links,
+  .hero-navbar-cta { display: none; }
+
+  .hero-navbar-toggle {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.03);
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .hero-mobile-menu {
+    position: fixed;
+    inset: 64px 0 0 0;
+    z-index: 99;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 32px 24px;
+    background: rgba(3, 3, 3, 0.97);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.35s ease, visibility 0.35s;
+  }
+  .hero-mobile-menu.open { opacity: 1; visibility: visible; }
+
+  .hero-mobile-link {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    padding: 18px 0;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    background: none;
+    color: #fff;
+    font-family: 'Space Grotesk', var(--font-sans);
+    font-size: 1.9rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    text-align: left;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .hero-mobile-link span {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--accent-primary);
+  }
+  .hero-mobile-menu.open .hero-mobile-link { opacity: 1; transform: none; }
+
+  .hero-mobile-cta {
+    margin-top: auto;
+    padding: 16px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-primary);
+    background: var(--accent-primary);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+}
