@@ -141,6 +141,15 @@ def test_space_splitter_names_stems():
     assert len(data) == 28 and data[1] == ["vocal", "background"] and data[-1] == "WAV"
 
 
+def test_gpu_reason_is_short_and_friendly():
+    from automix.errors import ProviderError
+    from automix.restyle.spaces import gpu_reason
+    raw = 'sep: free GPU quota reached ({"error": "You have exceeded your ZeroGPU runs limit"})'
+    assert gpu_reason(SpaceQuotaExceeded(raw)) == "today's free GPU quota is used up"
+    assert gpu_reason(ProviderError("hfspace: Space error (hidden).")) == (
+        "the free GPU is busy right now")
+
+
 def test_quota_error_is_retryable():
     ace = AceAudio2Audio("t", transport=gradio(
         {"error": "ZeroGPU quota exceeded"}, [], event="error"))
@@ -211,7 +220,9 @@ def test_style_transfer_falls_back_to_studio_on_quota(make_client):
                style="french-house", intensity=80, duration=12)
     assert job["status"] == "succeeded", job
     r = job["result"]
-    assert r["mode"] == "studio" and "quota" in r["warnings"][0]
+    assert r["mode"] == "studio"
+    assert r["warnings"] == ["AI restyle skipped: today's free GPU quota is used up. Used the "
+                             "studio restyle instead."]
     assert r["bpm"] == pytest.approx(120, abs=1.5) and r["duration"] >= 11
 
 

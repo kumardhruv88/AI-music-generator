@@ -35,7 +35,7 @@ from automix.mixing.dsp import wsola
 from automix.music.schemas import GenerateParams
 from automix.music.service import MusicService
 from automix.restyle import studio
-from automix.restyle.spaces import VocalSplitter
+from automix.restyle.spaces import VocalSplitter, gpu_reason
 from automix.storage import FileService
 
 log = logging.getLogger(__name__)
@@ -154,7 +154,7 @@ class RemixService:
                 mode = "ai"
             except AppError as exc:
                 log.warning("remix AI instrumental failed: %s", exc)
-                warnings.append(f"AI instrumental unavailable ({exc.detail}); built the "
+                warnings.append(f"AI instrumental skipped: {gpu_reason(exc)}. Built the "
                                 "studio instrumental instead.")
         rate = bed_bpm / reading
         if abs(rate - 1) > MAX_STRETCH:
@@ -213,7 +213,7 @@ class RemixService:
                         self.splitter.name)
             except AppError as exc:
                 log.warning("remix separation failed: %s", exc)
-                warnings.append(f"GPU vocal separation unavailable ({exc.detail}); used the "
+                warnings.append(f"GPU vocal separation skipped: {gpu_reason(exc)}. Used the "
                                 "lite on-server extractor, so some instruments may bleed "
                                 "into the vocal.")
         ctx.progress(0.2, "extracting vocals")

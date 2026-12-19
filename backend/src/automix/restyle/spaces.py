@@ -18,7 +18,24 @@ import httpx
 
 from automix.ai.providers import RetryableProviderError
 from automix.errors import ProviderError
-from automix.remote import gradio_call, gradio_file, gradio_upload, space_host
+from automix.remote import (
+    QUOTA_MARKERS,
+    SpaceQuotaExceeded,
+    gradio_call,
+    gradio_file,
+    gradio_upload,
+    space_host,
+)
+
+
+def gpu_reason(exc: Exception) -> str:
+    """A short, user-facing reason for a failed free-GPU call (no raw provider payloads)."""
+    text = str(getattr(exc, "detail", "") or exc).lower()
+    if isinstance(exc, SpaceQuotaExceeded) or any(m in text for m in QUOTA_MARKERS):
+        return "today's free GPU quota is used up"
+    if "timed out" in text:
+        return "the free GPU timed out"
+    return "the free GPU is busy right now"
 
 
 class Restyler(Protocol):

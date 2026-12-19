@@ -26,7 +26,7 @@ from automix.errors import AppError
 from automix.jobs import JobContext
 from automix.mixing.dsp import apply_sos, shelf
 from automix.restyle import studio
-from automix.restyle.spaces import Restyler
+from automix.restyle.spaces import Restyler, gpu_reason
 from automix.storage import FileService
 
 log = logging.getLogger(__name__)
@@ -127,7 +127,7 @@ class StyleTransferService:
                 mode, provider = "ai", self.restyler.name
             except AppError as exc:
                 log.warning("style transfer AI failed: %s", exc)
-                warnings.append(f"AI restyle unavailable ({exc.detail}); used the studio "
+                warnings.append(f"AI restyle skipped: {gpu_reason(exc)}. Used the studio "
                                 "restyle instead.")
         elif params.mode == "ai":
             warnings.append("AI restyle is not configured here; used the studio restyle.")
