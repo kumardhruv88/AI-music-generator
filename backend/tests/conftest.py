@@ -35,6 +35,7 @@ class CannedLLM:
 
 def make_settings(tmp_path, **overrides) -> Settings:
     return Settings(
+        _env_file=None,  # never pick up a developer's real keys in tests
         env="test",
         database_url=f"sqlite:///{(tmp_path / 'test.db').as_posix()}",
         storage_dir=str(tmp_path / "files"),

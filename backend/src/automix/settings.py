@@ -9,6 +9,8 @@ from typing import Literal
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+
 
 def _split_csv(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
@@ -17,7 +19,8 @@ def _split_csv(value: str) -> list[str]:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="AUTOMIX_",
-        env_file=".env",
+        # Repo-root .env first, then backend/.env (later files win). Real env vars beat both.
+        env_file=(_BACKEND_DIR.parent / ".env", _BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
         populate_by_name=True,
@@ -45,8 +48,9 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_GROQ_API_KEY", "GROQ_API_KEY")
     )
-    groq_model: str = "llama-3.3-70b-versatile"
-    groq_fast_model: str = "llama-3.1-8b-instant"
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_fast_model: str = "openai/gpt-oss-20b"
+    groq_reasoning_effort: Literal["low", "medium", "high"] | None = "low"
     gemini_api_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_GEMINI_API_KEY", "GEMINI_API_KEY")
     )
