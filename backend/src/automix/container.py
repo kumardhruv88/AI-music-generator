@@ -17,6 +17,7 @@ from automix.ai.metrics import AIMetrics
 from automix.ai.prompt_guard import PromptGuard, build_prompt_guard
 from automix.ai.providers import ChatProvider, build_providers
 from automix.analysis.service import AnalysisService
+from automix.analysis.tagger import AudioTagger
 from automix.db import Database
 from automix.jobs import JobService
 from automix.lyrics.service import LyricsService
@@ -81,6 +82,14 @@ class Services:
         self.db.engine.dispose()
 
 
+def build_tagger(settings: Settings) -> AudioTagger | None:
+    """The ONNX tagger, when its model ships with the app (off by default in tests: speed)."""
+    if settings.tagger_model == "none" or settings.env == "test":
+        return None
+    tagger = AudioTagger(settings.tagger_model)
+    return tagger if tagger.available else None
+
+
 def build_services(
     settings: Settings,
     *,
@@ -92,6 +101,7 @@ def build_services(
     separator: Separator | object | None = _DEFAULT,
     converter: VoiceConverter | object | None = _DEFAULT,
     recognizers: list[Recognizer] | None = None,
+    tagger: AudioTagger | object | None = _DEFAULT,
 ) -> Services:
     db = Database(settings.database_url)
     files = FileService(db, LocalBlobStore(Path(settings.storage_dir)))
@@ -144,7 +154,9 @@ def build_services(
                            output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
                            audio_format=settings.music_audio_format, music=music)
 
-    analysis = AnalysisService(db, files)
+    if tagger is _DEFAULT:
+        tagger = build_tagger(settings)
+    analysis = AnalysisService(db, files, tagger=tagger)
     mixer = MixService(files, analysis,
                        output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
                        audio_format=settings.music_audio_format)

@@ -22,6 +22,7 @@ def health(services: Services = Depends(get_services)) -> dict:
             "music": services.router.configured,
             "prompt_guard": services.guard is not None,
             "analysis": services.analysis is not None,
+            "tagging": bool(services.analysis and services.analysis.tagger is not None),
             "mix": services.mixer is not None,
             "recognition": bool(services.recognition and services.recognition.available),
             "voice_studio": bool(services.separation and services.separation.available
