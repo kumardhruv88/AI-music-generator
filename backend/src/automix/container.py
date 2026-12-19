@@ -16,6 +16,7 @@ from automix.ai.gateway import LLMGateway
 from automix.ai.metrics import AIMetrics
 from automix.ai.prompt_guard import PromptGuard, build_prompt_guard
 from automix.ai.providers import ChatProvider, build_providers
+from automix.analysis.service import AnalysisService
 from automix.db import Database
 from automix.jobs import JobService
 from automix.lyrics.service import LyricsService
@@ -57,6 +58,7 @@ class Services:
     converter: VoiceConverter | None = None
     agent: VoiceAgent | None = None
     studio: StudioService | None = None
+    analysis: AnalysisService | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -146,7 +148,8 @@ def build_services(
                   precheck=lambda p, client_id: studio.check_voice_song(p, client_id))
 
     return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
-                    voices, songs, separation, converter, agent, studio)
+                    voices, songs, separation, converter, agent, studio,
+                    AnalysisService(db, files))
 
 
 def build_separator(settings: Settings,

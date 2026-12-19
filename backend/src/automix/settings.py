@@ -127,6 +127,7 @@ class Settings(BaseSettings):
     rate_limit_generate_per_hour: int = 20
     rate_limit_upload_per_hour: int = 60
     rate_limit_search_per_hour: int = 300
+    rate_limit_analyze_per_hour: int = 120
     # Number of reverse proxies in front of the API (Render = 1). Their X-Forwarded-For entry is
     # trusted for the client IP; 0 means use the socket peer (spoofing-safe default).
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
