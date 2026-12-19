@@ -76,7 +76,12 @@ def prepare_lyrics(lyrics: str, instrumental: bool | None) -> str:
     return parsed.to_text() if parsed.sections else text
 
 
+# Unicode hyphens/dashes LLMs like to emit (U+2010-U+2015, U+2212) -> ASCII hyphen.
+_DASHES = re.compile("[\u2010-\u2015\u2212]")
+
+
 def _clean_caption(text: str) -> str:
+    text = _DASHES.sub("-", text)
     text = " ".join(text.replace("\n", ", ").split()).strip(" \"'.")
     if len(text) > MAX_CAPTION_CHARS:
         text = text[:MAX_CAPTION_CHARS].rsplit(",", 1)[0]
