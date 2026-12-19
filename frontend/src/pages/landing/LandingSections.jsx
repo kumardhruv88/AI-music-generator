@@ -2,9 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
-  AudioLines,
   BarChart2,
-  Disc3,
   Flame,
   LayoutDashboard,
   MessageSquare,
@@ -263,8 +261,6 @@ export default function LandingSections({ onEnter }) {
                 <div><dt>Energy</dt><dd>High</dd></div>
               </dl>
             </div>
-            <span className="lx-chip lx-chip--a"><Disc3 size={13} /> Beat grid locked</span>
-            <span className="lx-chip lx-chip--b"><AudioLines size={13} /> Camelot 8A → 9A</span>
           </div>
         </div>
 
