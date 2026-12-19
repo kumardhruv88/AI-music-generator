@@ -214,6 +214,40 @@ export default function BeatGeneratorPage() {
     setPrompt(p.prompt);
     setActivePreset(p.label);
   };
+  const showResult = (resultData) => {
+    setOutputUrl(`${API_BASE}/v1/files/${resultData.output_file_id}/download`);
+    setResult({
+      mode: "ai",
+      duration: Math.round(resultData.duration || duration),
+      model: resultData.model,
+      bpm: resultData.bpm,
+      key: resultData.key,
+      sample_rate: resultData.sample_rate || 44100,
+      steps,
+      cfg_scale: cfgScale,
+      seed: resultData.seed ?? -1,
+      fromBank: resultData.provider === "beatbank",
+      note: resultData.provider === "beatbank" ? resultData.message : null,
+    });
+  };
+
+  // The live GPU was busy and the bank answered: try a fresh render on the visitor's own
+  // free GPU allowance instead.
+  const generateFresh = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = { prompt: prompt.trim(), lyrics: lyrics.trim(), duration };
+      if (steps !== DEFAULT_STEPS) params.inference_steps = steps;
+      if (cfgScale !== DEFAULT_CFG) params.guidance_scale = cfgScale;
+      showResult(await api.generateInBrowser(params, (job) => setStatusMsg(`${job.stage}…`)));
+    } catch (err) {
+      setError(err.message || "Generation failed");
+    }
+    setLoading(false);
+    setStatusMsg("");
+  };
+
   const handleGenerate = async () => {
     if (!canGenerate) return;
     setLoading(true);
@@ -235,18 +269,7 @@ export default function BeatGeneratorPage() {
           setStatusMsg(`${job.stage || job.status}… ${pct}%`);
         });
 
-        setOutputUrl(`${API_BASE}/v1/files/${resultData.output_file_id}/download`);
-        setResult({
-          mode: "ai",
-          duration: Math.round(resultData.duration || duration),
-          model: resultData.model,
-          bpm: resultData.bpm,
-          key: resultData.key,
-          sample_rate: resultData.sample_rate || 44100,
-          steps,
-          cfg_scale: cfgScale,
-          seed: resultData.seed ?? -1,
-        });
+        showResult(resultData);
       }
     } catch (err) {
       console.error("Generation error:", err);
@@ -587,6 +610,21 @@ export default function BeatGeneratorPage() {
               </button>
             </div>
             <BeatWaveform url={outputUrl} key={outputUrl} />
+            {result.fromBank && (
+              <div style={{
+                marginTop: 16, padding: "12px 14px", borderRadius: 10,
+                background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)",
+                display: "flex", alignItems: "center", justifyContent: "space-between",
+                gap: 12, flexWrap: "wrap",
+              }}>
+                <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                  {result.note || "Closest beat from the AutoMix beat bank."}
+                </span>
+                <button className="btn btn-ghost btn-sm" onClick={generateFresh}>
+                  <Wand2 size={13} /> Generate a fresh one on your free GPU
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

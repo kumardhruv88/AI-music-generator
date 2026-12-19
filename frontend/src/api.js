@@ -132,6 +132,24 @@ export const api = {
    * Prompt to music. Lyrics are optional (empty = instrumental).
    * @returns {Promise<{output_file_id, output_url, caption, lyrics, duration, bpm, key, seed, provider, model}>}
    */
+  /** Fresh generation on the free GPU Space, called from this browser (the visitor's own
+   * allowance), then saved to the library like a server render. */
+  async generateInBrowser(params, onProgress) {
+    onProgress?.({ status: "running", stage: "generating on the free GPU from your browser", progress: 0.2 });
+    const audio = await browserSpaceGenerate(params);
+    onProgress?.({ status: "running", stage: "saving", progress: 0.9 });
+    const name = `${(params.prompt || "beat").slice(0, 40).replace(/[^\w ]+/g, "").trim() || "beat"}.wav`;
+    const saved = await api.uploadFile(new File([audio], name, { type: audio.type || "audio/wav" }));
+    return {
+      output_file_id: saved.file_id,
+      output_url: `${API_BASE}/v1/files/${saved.file_id}/download`,
+      duration: saved.duration || params.duration,
+      model: "acestep-v15-xl-turbo",
+      provider: "hfspace-browser",
+      seed: -1,
+    };
+  },
+
   async generateMusic(params, onProgress) {
     try {
       return await api.runJob("generate", params, { onProgress });
@@ -139,19 +157,7 @@ export const api = {
       // The free GPU limits each IP address, and the server's shared IP runs out first. The
       // same Space then runs from this browser on the visitor's own allowance.
       if (!/hfspace|space error|quota|providers failed/i.test(err.message)) throw err;
-      onProgress?.({ status: "running", stage: "generating on the free GPU from your browser", progress: 0.2 });
-      const audio = await browserSpaceGenerate(params);
-      onProgress?.({ status: "running", stage: "saving", progress: 0.9 });
-      const name = `${(params.prompt || "beat").slice(0, 40).replace(/[^\w ]+/g, "").trim() || "beat"}.wav`;
-      const saved = await api.uploadFile(new File([audio], name, { type: audio.type || "audio/wav" }));
-      return {
-        output_file_id: saved.file_id,
-        output_url: `${API_BASE}/v1/files/${saved.file_id}/download`,
-        duration: saved.duration || params.duration,
-        model: "acestep-v15-xl-turbo",
-        provider: "hfspace-browser",
-        seed: -1,
-      };
+      return api.generateInBrowser(params, onProgress);
     }
   },
 
