@@ -29,6 +29,9 @@ from automix.music.router import MusicRouter
 from automix.music.schemas import GenerateParams, SongParams
 from automix.music.service import MusicService
 from automix.recognition import RapidShazam, RecognitionService, Recognizer
+from automix.restyle.remix import RemixParams, RemixService
+from automix.restyle.spaces import AceAudio2Audio, Restyler, SpaceVocalSplitter, VocalSplitter
+from automix.restyle.style_transfer import StyleTransferParams, StyleTransferService
 from automix.separation import FalDemucsSeparator, MockSeparator, SeparationService, Separator
 from automix.settings import Settings
 from automix.songs import DeezerSearch, ITunesSearch, SongSearchService
@@ -66,6 +69,8 @@ class Services:
     mixer: MixService | None = None
     recognition: RecognitionService | None = None
     voice_to_beat: VoiceToBeatService | None = None
+    style_transfer: StyleTransferService | None = None
+    remix: RemixService | None = None
 
     def start(self) -> None:
         self.db.create_all()
@@ -92,6 +97,20 @@ def build_tagger(settings: Settings) -> AudioTagger | None:
     return tagger if tagger.available else None
 
 
+def build_spaces(settings: Settings, transport: httpx.BaseTransport | None = None
+                 ) -> tuple[Restyler | None, VocalSplitter | None]:
+    """Audio-in ZeroGPU Spaces: only with an HF token (anonymous quota is too small) and never
+    in tests."""
+    if settings.env == "test" or not settings.hf_token:
+        return None, None
+    token = settings.hf_token.get_secret_value()
+    restyler = (AceAudio2Audio(token, settings.hf_restyle_space, transport=transport)
+                if settings.hf_restyle_space else None)
+    splitter = (SpaceVocalSplitter(token, settings.hf_separator_space, transport=transport)
+                if settings.hf_separator_space else None)
+    return restyler, splitter
+
+
 def build_services(
     settings: Settings,
     *,
@@ -104,6 +123,8 @@ def build_services(
     converter: VoiceConverter | object | None = _DEFAULT,
     recognizers: list[Recognizer] | None = None,
     tagger: AudioTagger | object | None = _DEFAULT,
+    restyler: Restyler | object | None = _DEFAULT,
+    splitter: VocalSplitter | object | None = _DEFAULT,
 ) -> Services:
     db = Database(settings.database_url)
     files = FileService(db, LocalBlobStore(Path(settings.storage_dir)))
@@ -173,6 +194,17 @@ def build_services(
         output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
         audio_format=settings.music_audio_format)
 
+    built_restyler, built_splitter = build_spaces(settings, transport)
+    style_transfer = StyleTransferService(
+        files, built_restyler if restyler is _DEFAULT else restyler,
+        output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
+        audio_format=settings.music_audio_format)
+    remix = RemixService(
+        files, music if router.configured else None,
+        built_splitter if splitter is _DEFAULT else splitter,
+        output_url=lambda file_id: f"{base}/v1/files/{file_id}/download",
+        audio_format=settings.music_audio_format)
+
     jobs = JobService(db, workers=settings.job_workers)
     jobs.register("generate", GenerateParams, lambda p, ctx: music.generate(p, ctx))
     jobs.register("song", SongParams, lambda p, ctx: music.song(p, ctx))
@@ -184,10 +216,15 @@ def build_services(
                   precheck=lambda p, client_id: studio.check_voice_song(p, client_id))
     jobs.register("voice_to_beat", VoiceToBeatParams, lambda p, ctx: voice_to_beat.run(p, ctx),
                   precheck=lambda p, client_id: voice_to_beat.check(p, client_id))
+    jobs.register("style_transfer", StyleTransferParams,
+                  lambda p, ctx: style_transfer.run(p, ctx),
+                  precheck=lambda p, client_id: style_transfer.check(p, client_id))
+    jobs.register("remix", RemixParams, lambda p, ctx: remix.run(p, ctx),
+                  precheck=lambda p, client_id: remix.check(p, client_id))
 
     return Services(settings, db, files, jobs, metrics, gateway, lyrics, router, music, guard,
                     voices, songs, separation, converter, agent, studio, analysis, mixer,
-                    recognition, voice_to_beat)
+                    recognition, voice_to_beat, style_transfer, remix)
 
 
 def build_separator(settings: Settings,

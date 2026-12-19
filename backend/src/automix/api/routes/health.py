@@ -25,6 +25,8 @@ def health(services: Services = Depends(get_services)) -> dict:
             "tagging": bool(services.analysis and services.analysis.tagger is not None),
             "mix": services.mixer is not None,
             "voice_to_beat": services.voice_to_beat is not None,
+            "style_transfer": services.style_transfer is not None,
+            "remix": services.remix is not None,
             "recognition": bool(services.recognition and services.recognition.available),
             "voice_studio": bool(services.separation and services.separation.available
                                  and services.converter is not None),

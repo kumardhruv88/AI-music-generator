@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     hf_token: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_HF_TOKEN", "HF_TOKEN"))
     hf_music_space: str = "victor/ace-step-jam"  # free ZeroGPU Space running ACE-Step 1.5
+    # Audio-in models for style transfer / remix on free ZeroGPU Spaces (need HF_TOKEN);
+    # "" disables one, leaving the on-server studio fallback.
+    hf_restyle_space: str = "ACE-Music/ACE-Step"  # ACE-Step v1 Audio2Audio
+    hf_separator_space: str = "r3gm/Audio_separator"  # vocal / instrumental split
     fal_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("AUTOMIX_FAL_KEY", "FAL_KEY")
     )

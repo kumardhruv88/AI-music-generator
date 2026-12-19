@@ -15,7 +15,8 @@ from automix.models import Job
 router = APIRouter(prefix="/v1", tags=["jobs"])
 
 # Job types that spend paid GPU time share the "generate" rate-limit bucket.
-_GPU_JOBS = {"generate", "song", "cover", "voice_song", "mix", "voice_to_beat"}
+_GPU_JOBS = {"generate", "song", "cover", "voice_song", "mix", "voice_to_beat",
+             "style_transfer", "remix"}
 
 
 class JobSubmit(BaseModel):
