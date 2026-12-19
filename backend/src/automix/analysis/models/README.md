@@ -6,7 +6,7 @@ do not edit by hand. To rebuild, change the script or run the workflow.
 | File | What it is |
 | --- | --- |
 | `efficientat_mn10_as.onnx` | EfficientAT MobileNetV3 (width 1.0), AudioSet, 527 sigmoid outputs. Default. |
-| `efficientat_mn04_as.onnx` | Same, width 0.4: about 5x smaller, slightly less accurate (`TAGGER_MODEL=mn04_as`). |
+| `efficientat_mn04_as.onnx` | Same, width 0.4: about 5x smaller, slightly less accurate (`AUTOMIX_TAGGER_MODEL=mn04_as`). |
 | `efficientat_mel_basis.npy` | 128 x 513 Kaldi mel filterbank used by the numpy front end. |
 | `efficientat_reference.npz` | Test waveform with torch's mel and probabilities (parity tests). |
 | `audioset_labels.csv` | AudioSet class names. |
