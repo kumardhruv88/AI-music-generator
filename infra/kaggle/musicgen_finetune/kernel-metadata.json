@@ -1,0 +1,15 @@
+{
+  "id": "dhruvkumar11/automix-musicgen-finetune",
+  "title": "AutoMix MusicGen finetune",
+  "code_file": "musicgen_finetune.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": ["imsparsh/fma-free-music-archive-small-medium"],
+  "competition_sources": [],
+  "kernel_sources": ["dhruvkumar11/automix-beat-bank", "dhruvkumar11/automix-tagger-features"],
+  "model_sources": []
+}
