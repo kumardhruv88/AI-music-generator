@@ -52,7 +52,7 @@ The algorithms behind every feature, at the level of detail needed to implement 
 
 ## 8. Fingerprinting (F05)
 - Parameters: sample rate 11,025; window 1024 (Hann); hop 256; log-magnitude spectrogram; peaks from a 2-D max filter of 15×15 with a floor at the 70th percentile per frame; fan-out 10; target zone Δt ∈ [1, 64] frames, |Δf| ≤ 64 bins.
-- Hash: `(f1 >> 1) << 15 | (f2 >> 1) << 6 | (dt - 1)`. That is 9 + 9 + 6 = 24 bits: frequency bins 0–512 are halved to 0–256, and dt ∈ [1, 64] is stored as 0–63. Bit 9 of a halved bin (value 256) is clipped to 255. Store `(hash, song_id, t1)`.
+- Hash: `(f1 >> 1) << 15 | (f2 >> 1) << 6 | (dt - 1)`. That is 9 + 9 + 6 = 24 bits: frequency bins 0–512 are halved to 0–256, which fits in 9 bits, and dt ∈ [1, 64] is stored as 0–63. Store `(hash, song_id, t1)`.
 - Match: histogram of `t_db − t_query` per song; score = peak bin count. Accept if score ≥ 15, score ≥ 3 × the runner-up, and score / query_hashes ≥ 0.05.
 - Speed robustness: query at speed factors {0.98, 1.0, 1.02} by resampling the query, and keep the best.
 
